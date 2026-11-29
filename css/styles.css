@@ -40,8 +40,8 @@ background: #c3ac94;
 }
 /* Navbar Container Start */
 .commonnavbar {
-height: 40px;
-line-height: 40px;
+box-sizing: border-box;
+line-height: 1.5;
 display: flex;
 justify-content: space-between;
 align-items: center;
