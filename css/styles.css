@@ -88,6 +88,9 @@ text-shadow: 0 0 3px #ffffff;
 .svg-span-icon {
 display: inline-block;
 vertical-align: middle;
+position: absolute;
+top: 50%;
+transform: translateY(-50%);
 }
 a.download-button {
 font-family: Arial, Helvetica, sans-serif;
