@@ -123,10 +123,7 @@ line-height: 32px;
 .svg-span-icon {
 display: inline-block;
 vertical-align: middle;
-padding-left: 5px;
-position: absolute;
-top: 50%;
-transform: translateY(-50%);
+transform: translateY(-1px);
 }
 #WarningMainContent {
 border: 1px solid #ff870d;
