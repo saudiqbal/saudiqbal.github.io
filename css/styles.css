@@ -85,13 +85,6 @@ color: #ffffff;
 text-shadow: 0 0 3px #ffffff;
 }
 /* Navbar Container End */
-.svg-span-icon {
-display: inline-block;
-vertical-align: middle;
-position: absolute;
-top: 50%;
-transform: translateY(-50%);
-}
 a.download-button {
 font-family: Arial, Helvetica, sans-serif;
 font-size:25px;
@@ -126,6 +119,13 @@ align-items: center;
 gap: 8px;
 text-decoration: none;
 line-height: 32px;
+}
+.svg-span-icon {
+display: inline-block;
+vertical-align: middle;
+position: absolute;
+top: 50%;
+transform: translateY(-50%);
 }
 #WarningMainContent {
 border: 1px solid #ff870d;
