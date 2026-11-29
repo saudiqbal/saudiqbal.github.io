@@ -124,11 +124,6 @@ gap: 8px;
 text-decoration: none;
 line-height: 32px;
 }
-.svg-span-icon {
-display: inline-block;
-vertical-align: middle;
-transform: translateY(-1px);
-}
 #WarningMainContent {
 border: 1px solid #ff870d;
 margin: 25px 0px;
