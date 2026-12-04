@@ -65,9 +65,7 @@ Body<br>
 SCRIPT_NAME="[Test Server]"
 generate_post_data()
 {
-# 1. Escape backslashes (\ -> \\)
-log_message="${log_message//\\/\\\\}"
-# 2. Escape double quotes (" -> \")
+# 1. Escape double quotes (" -> \")
 log_message="${log_message//\"/\\\"}"
 cat &lt;&lt;EOF
 {
