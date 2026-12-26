@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Block abusive IPv6 Subnets IPv4 with Whitelist / PHP</title>
+<meta name="keywords" content="IPv6, Self, hosted, Dynamic, DNS, server, PHP, BIND">
+<meta name="description" content="Block abusive IPv6 Subnets IPv4 with Whitelist">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">Block abusive users and bots using their IPv6 Subnets and IPv4 addresses with Whitelist and PHP</h1>
+<article>
+<p>If your server is constantly being abused by bots and bad actors try this IP address blocking using PHP and Nginx / Apache error pages. For IPv6 first /64 is blocked and then it escalates to /56 then finally /48. This example blocks IP address after 10 errors. I use Debian Linux so this guide is based on Debian 13 at the time of this writing.</p>
+<p style="font-weight: bold;">SQLite database setup</p>
+<p>Create a new SQLite database for storing abusive IPs. Create directories /var/www/Error and /var/www/Error/db</p>
+<maincode>
+<figure>
+<figcaption>/var/www/Error/DB-setup.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$db_filename = &#39;/var/www/Error/db/IPAddresses.db&#39;;
+// Change variables
+$filePath = $_SERVER[&quot;PHP_SELF&quot;];
+$fileFullPath = __FILE__;
+
+$error = &#39;1&#39;;
+$message = &#39;&lt;div style=&quot;text-align: center;&quot;&gt;Create New SQLite Database&lt;/div&gt;&lt;div style=&quot;text-align: center;margin: 50px;&quot;&gt;&lt;a href=&quot;&#39;.$filePath.&#39;?setup=true&quot; style=&quot;color:#000;background-color: #f44336;padding: 10px 24px;border-radius: 4px;cursor: default;text-decoration: none;&quot;&gt;Continue&lt;/a&gt; &lt;a href=&quot;./&quot; style=&quot;color:#000;background-color: #4CAF50;padding: 10px 24px;border-radius: 4px;cursor: default;text-decoration: none;&quot;&gt;Cancel&lt;/a&gt;&lt;/div&gt;&#39;;
+if (isset($_GET[&#39;setup&#39;]))
+{
+	$setup = $_GET[&#39;setup&#39;];
+	if($setup == &quot;true&quot;)
+	{
+		if (file_exists($db_filename))
+		{
+			$message = &quot;&lt;div style=\&quot;text-align: center;margin: 25px;\&quot;&gt;&lt;svg xmlns=\&quot;http://www.w3.org/2000/svg\&quot; width=\&quot;20\&quot; height=\&quot;20\&quot;&gt;&lt;path style=\&quot;fill:#ff5500\&quot; d=\&quot;M19.64 16.36 11.53 2.3A1.85 1.85 0 0 0 10 1.21 1.85 1.85 0 0 0 8.48 2.3L.36 16.36C-.48 17.81.21 19 1.88 19h16.24c1.67 0 2.36-1.19 1.52-2.64zM11 16H9v-2h2zm0-4H9V6h2z\&quot;/&gt;&lt;/svg&gt; SQLite Database file already exists.&lt;/div&gt;&lt;div style=\&quot;text-align: center;margin: 25px;\&quot;&gt;You can delete the existing SQLite Database file and recreate the database, you will lose all your existing data forever if you choose to continue.&lt;/div&gt;&lt;div style=\&quot;text-align: center;margin: 50px;\&quot;&gt;&lt;a href=\&quot;$filePath?setup=true&amp;delete=true\&quot; style=\&quot;color:#000;background-color: #f44336;padding: 10px 24px;border-radius: 4px;cursor: default;text-decoration: none;\&quot;&gt;Delete and continue&lt;/a&gt; &lt;a href=\&quot;./\&quot; style=\&quot;color:#000;background-color: #4CAF50;padding: 10px 24px;border-radius: 4px;cursor: default;text-decoration: none;\&quot;&gt;Cancel&lt;/a&gt;&lt;/div&gt;&quot;;
+			$error = &#39;1&#39;;
+			if (isset($_GET[&#39;delete&#39;]))
+			{
+				$delete = $_GET[&#39;delete&#39;];
+				if($delete == &quot;true&quot;)
+				{
+					unlink($db_filename);
+					$error = &#39;0&#39;;
+				}
+			}
+		} else {
+		$error = &#39;0&#39;;
+		}
+		if ($error == &#39;0&#39;)
+		{
+			try
+			{
+				// Create Database
+				$db = new PDO(&quot;sqlite:$db_filename&quot;);
+				$db-&gt;setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+				$db-&gt;setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+				$db-&gt;exec(&quot;CREATE TABLE IPv6 (IP TEXT NOT NULL UNIQUE, Counter INTEGER, TimeStamp INTEGER)&quot;);
+				$db-&gt;exec(&quot;CREATE TABLE IPv4 (IP TEXT NOT NULL UNIQUE, Counter INTEGER, TimeStamp INTEGER)&quot;);
+				$db-&gt;exec(&quot;CREATE TABLE IF NOT EXISTS IPv6_Blocks (
+						prefix_bin BLOB NOT NULL,
+						prefix_len INTEGER NOT NULL,
+						expires_at INTEGER NOT NULL,
+						PRIMARY KEY (prefix_bin, prefix_len)
+						) WITHOUT ROWID;&quot;);
+				$db-&gt;exec(&quot;CREATE INDEX IF NOT EXISTS idx_ipv6_expires ON IPv6_Blocks(expires_at);&quot;);
+				$db-&gt;exec(&quot;CREATE TABLE IP_Whitelist (
+						id INTEGER PRIMARY KEY AUTOINCREMENT,
+						cidr TEXT NOT NULL,
+						ip_start BLOB NOT NULL,
+						ip_end BLOB NOT NULL);
+						CREATE INDEX idx_ip_range ON IP_Whitelist (ip_start, ip_end);&quot;);
+				$db-&gt;exec(&#39;PRAGMA journal_mode = WAL;&#39;);
+				$message = &quot;&lt;div style=\&quot;text-align: center;\&quot;&gt;Database Created&lt;/div&gt;&lt;div style=\&quot;text-align: center;margin: 25px;\&quot;&gt;&lt;a href=\&quot;&quot;.$filePath.&quot;\&quot; style=\&quot;color:#000;background-color: #4CAF50;padding: 10px 24px;border-radius: 4px;cursor: default;text-decoration: none;\&quot;&gt;Continue&lt;/a&gt;&lt;/div&gt;\n&quot;;
+				$db = NULL;
+			}
+			catch(PDOException $e)
+			{
+				$message = &#39;Exception : &#39;.$e-&gt;getMessage();
+			}
+		}
+	}
+}
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;title&gt;Database Setup&lt;/title&gt;
+&lt;style type=&quot;text/css&quot;&gt;
+.outer {
+display: table;
+position: absolute;
+height: 100%;
+width: 100%;
+}
+.middle {
+display: table-cell;
+vertical-align: middle;
+}
+.inner {
+margin-left: auto;
+margin-right: auto;
+width: 100%;
+}
+body {
+background: #ffffff;
+width:100%
+top:0;
+left:0;
+margin:0;
+padding:0;
+text-align: center;
+}
+a {
+color: #000;
+text-decoration: none;
+}
+#mainContent {
+border: 1px solid #ff870d;
+margin: 0px 0px;
+padding:0px 0px 0px 0px;
+width: 600px;
+-webkit-border-radius: 5px 5px 5px 5px;
+-moz-border-radius: 5px 5px 5px 5px;
+border-radius: 5px 5px 5px 5px;
+display: inline-block;
+}
+#aligntop {
+background-color:#ff870d;
+color:#FFFFFF;
+font-size: 14pt;
+text-align: center;
+padding: 5px 20px;
+-moz-box-shadow: 0 0 25px #FF9633;
+-webkit-box-shadow: 0 0 25px #FF9633;
+box-shadow: 0 0 25px #FF9633;
+-webkit-border-radius: 5px 5px 0px 0px;
+-moz-border-radius: 5px 5px 0px 0px;
+border-radius: 5px 5px 0px 0px;
+}
+#alignbottom {
+background-color:#ffe2c3;
+color:#000000;
+font-size: 14pt;
+padding: 15px 20px;
+text-align: left;
+-moz-box-shadow: 0 0 25px #FF9633;
+-webkit-box-shadow: 0 0 25px #FF9633;
+box-shadow: 0 0 25px #FF9633;
+-webkit-border-radius: 0px 0px 5px 5px;
+-moz-border-radius: 0px 0px 5px 5px;
+border-radius: 0px 0px 5px 5px;
+}
+.login-group {
+position: relative;
+display: flex;
+flex-wrap: wrap;
+align-items: stretch;
+font-family: monospace;
+}
+.login-group-prepend {
+margin-right: -1px;
+}
+.login-group&gt;.login-control:not(:first-child), .login-group&gt;.custom-select:not(:first-child) {
+border-top-left-radius: 0;
+border-bottom-left-radius: 0;
+}
+.login-group&gt;.login-control, .login-group&gt;.login-control-plaintext, .login-group&gt;.custom-select, .login-group&gt;.custom-file {
+position: relative;
+width: fit-content;
+min-width: 0;
+margin-bottom: 0;
+}
+.login-group&gt;*, *::before, *::after {
+box-sizing: border-box;
+}
+.login-group&gt;.login-group-prepend&gt;.btn, .login-group&gt;.login-group-prepend&gt;.login-group-text, .login-group:not(.has-validation)&gt;.login-group-append:not(:last-child)&gt;.btn, .login-group:not(.has-validation)&gt;.login-group-append:not(:last-child)&gt;.login-group-text, .login-group.has-validation&gt;.login-group-append:nth-last-child(n+3)&gt;.btn, .login-group.has-validation&gt;.login-group-append:nth-last-child(n+3)&gt;.login-group-text, .login-group&gt;.login-group-append:last-child&gt;.btn:not(:last-child):not(.dropdown-toggle), .login-group&gt;.login-group-append:last-child&gt;.login-group-text:not(:last-child) {
+border-top-right-radius: 0;
+border-bottom-right-radius: 0;
+}
+.login-group-text {
+display: flex;
+align-items: center;
+padding: 0px;
+margin-bottom: 0;
+font-size: 1rem;
+font-weight: 400;
+line-height: 1;
+text-align: center;
+white-space: nowrap;
+color: #495057;
+background-color: #f8f9fa;
+border: 1px solid #ced4da;
+border-radius: .25rem;
+}
+.login-control:hover {
+background-color: #79beff;
+color: #1e1e1e;
+}
+.login-control {
+display: block;
+width: 50px;
+height: calc(1em + 0.75rem + 1px);
+padding: .375rem .75rem;
+font-size: 1rem;
+font-weight: 400;
+line-height: 1;
+color: #495057;
+background-color: #e9ecef;
+background-clip: padding-box;
+border: 1px solid #ced4da;
+border-radius: .25rem;
+transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
+}
+.login-group-prepend, .login-group-append {
+display: flex;
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;outer&quot;&gt;
+&lt;div class=&quot;middle&quot;&gt;
+&lt;div class=&quot;inner&quot;&gt;
+&lt;div id=&quot;mainContent&quot;&gt;
+&lt;div id=&quot;aligntop&quot;&gt;New Database Setup&lt;/div&gt;
+&lt;div id=&quot;alignbottom&quot;&gt;&lt;?php echo $message;?&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+</figure>
+</maincode>
+<p>Now go to example.com/Error/DB-setup.php in your web browser and create a new SQLite database. $TimeLimit = '10800' is the time in seconds to block abusive IPs, currently at 3 hours, increase it to higher time.</p>
+<p>Now create a new PHP file error.php</span></p>
+<maincode>
+<figure>
+<figcaption>/var/www/Error/error.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$TimeLimit = &#39;10800&#39;;
+$PreCheckFailed = false;
+$db_filename = new PDO(&#39;sqlite:/var/www/Error/db/IPAddresses.db&#39;, null, null, [PDO::ATTR_TIMEOUT =&gt; 30,PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES, false]);
+$db_filename-&gt;exec(&#39;PRAGMA synchronous = NORMAL;&#39;);
+// Whitelist check START
+function cidrToBinaryRange(string $cidr): ?array {
+	if (!str_contains($cidr, &#39;/&#39;)) {
+		$bin = @inet_pton($cidr);
+		return $bin !== false ? [$bin, $bin] : null;
+	}
+	[$ip, $prefix] = explode(&#39;/&#39;, $cidr, 2);
+	$binIp = @inet_pton($ip);
+	$prefix = (int) $prefix;
+	if ($binIp === false) {
+		return null;
+	}
+	$byteLen = strlen($binIp); // 4 for IPv4, 16 for IPv6
+	$maxBits = $byteLen * 8;
+	if ($prefix &lt; 0 || $prefix &gt; $maxBits) {
+		return null;
+	}
+	// Build binary netmask
+	$mask = str_repeat(&quot;\xff&quot;, intdiv($prefix, 8));
+	$remainder = $prefix % 8;
+	if ($remainder &gt; 0) {
+		$mask .= chr(0xff &lt;&lt; (8 - $remainder));
+	}
+	$mask = str_pad($mask, $byteLen, &quot;\x00&quot;);
+	$start = $binIp &amp; $mask;
+	$end   = $start | (~$mask);
+	return [$start, $end];
+}
+
+// Example: Inserting a rule
+function addWhitelistEntry(PDO $pdo, string $cidr): bool {
+	$range = cidrToBinaryRange($cidr);
+	if (!$range) return false;
+	$stmt = $pdo-&gt;prepare(&#39;INSERT INTO IP_Whitelist (cidr, ip_start, ip_end) VALUES (?, ?, ?)&#39;);
+	$stmt-&gt;bindValue(1, $cidr, PDO::PARAM_STR);
+	$stmt-&gt;bindValue(2, $range[0], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(3, $range[1], PDO::PARAM_LOB);
+	return $stmt-&gt;execute();
+}
+
+function isIpWhitelisted(PDO $pdo, string $clientIp): bool {
+	$binIp = @inet_pton($clientIp);
+	if ($binIp === false) {
+		return false;
+	}
+	$stmt = $pdo-&gt;prepare(&#39;SELECT 1 FROM IP_Whitelist WHERE length(ip_start) = length(:ip) AND :ip BETWEEN ip_start AND ip_end LIMIT 1&#39;);
+	$stmt-&gt;bindValue(&#39;:ip&#39;, $binIp, PDO::PARAM_LOB);
+	$stmt-&gt;execute();
+	return (bool) $stmt-&gt;fetchColumn();
+}
+// Whitelist check END
+
+// IPV6 Prefix Check START
+function ipv6ToCidrRange(string $ip, int $prefixLen): array {
+	$bin = inet_pton($ip);
+	if ($bin === false || strlen($bin) !== 16) {
+		throw new InvalidArgumentException(&quot;Invalid IPv6 address: $ip&quot;);
+	}
+	$start = &#39;&#39;;
+	$end   = &#39;&#39;;
+	for ($i = 0; $i &lt; 16; $i++) {
+		$bits = max(0, min(8, $prefixLen - ($i * 8)));
+		$mask = $bits === 0 ? 0 : (0xFF &lt;&lt; (8 - $bits)) &amp; 0xFF;
+		$byte = ord($bin[$i]);
+		$start .= chr($byte &amp; $mask);
+		$end   .= chr(($byte &amp; $mask) | (~$mask &amp; 0xFF));
+	}
+	$cidr = inet_ntop($start) . &#39;/&#39; . $prefixLen;
+	return [
+		&#39;cidr&#39;       =&gt; $cidr,
+		&#39;prefix_len&#39; =&gt; $prefixLen,
+		&#39;start_bin&#39;  =&gt; $start,
+		&#39;end_bin&#39;    =&gt; $end,
+	];
+}
+function isBlocked(PDO $pdo, string $ip): bool {
+	$bin = inet_pton($ip);
+	$stmt = $pdo-&gt;prepare(&#39;SELECT 1 FROM IPv6_Blocks WHERE start_bin &lt;= :ip AND end_bin &gt;= :ip LIMIT 1&#39;);
+	$stmt-&gt;bindValue(&#39;:ip&#39;, $bin, PDO::PARAM_LOB);
+	$stmt-&gt;execute();
+	return (bool) $stmt-&gt;fetchColumn();
+}
+function recordOffenseAndEscalate(PDO $pdo, string $ip, int $threshold = 3): string {
+	if (isBlocked($pdo, $ip)) {
+		return &quot;Already blocked&quot;;
+	}
+	$pdo-&gt;beginTransaction();
+	// 1. Insert the initial /64 block
+	$block64 = ipv6ToCidrRange($ip, 64);
+	insertBlock($pdo, $block64);
+	// 2. Check escalation: /64 -&gt; /56 -&gt; /48
+	$escalationSteps = [
+		[&#39;child&#39; =&gt; 64, &#39;parent&#39; =&gt; 56],
+		[&#39;child&#39; =&gt; 56, &#39;parent&#39; =&gt; 48],
+	];
+	$activeCidr = $block64[&#39;cidr&#39;];
+	foreach ($escalationSteps as $step) {
+		$parent = ipv6ToCidrRange($ip, $step[&#39;parent&#39;]);
+		// Count child blocks inside this parent range
+		$stmt = $pdo-&gt;prepare(&#39;SELECT COUNT(*) FROM IPv6_Blocks WHERE prefix_len = :child AND start_bin &gt;= :start AND end_bin &lt;= :end&#39;);
+		$stmt-&gt;bindValue(&#39;:child&#39;, $step[&#39;child&#39;], PDO::PARAM_INT);
+		$stmt-&gt;bindValue(&#39;:start&#39;, $parent[&#39;start_bin&#39;], PDO::PARAM_LOB);
+		$stmt-&gt;bindValue(&#39;:end&#39;, $parent[&#39;end_bin&#39;], PDO::PARAM_LOB);
+		$stmt-&gt;execute();
+		if ((int) $stmt-&gt;fetchColumn() &gt;= $threshold) {
+			// Remove smaller child blocks and replace with the wider parent block
+			$del = $pdo-&gt;prepare(&#39;DELETE FROM IPv6_Blocks WHERE start_bin &gt;= :start AND end_bin &lt;= :end&#39;);
+			$del-&gt;bindValue(&#39;:start&#39;, $parent[&#39;start_bin&#39;], PDO::PARAM_LOB);
+			$del-&gt;bindValue(&#39;:end&#39;, $parent[&#39;end_bin&#39;], PDO::PARAM_LOB);
+			$del-&gt;execute();
+			$del-&gt;closeCursor();
+			insertBlock($pdo, $parent);
+			$activeCidr = $parent[&#39;cidr&#39;];
+		} else {
+			break; // Stop escalating if threshold isn&#39;t met
+		}
+	}
+	$pdo-&gt;commit();
+	return $activeCidr;
+}
+function insertBlock(PDO $pdo, array $block): void {
+	$stmt = $pdo-&gt;prepare(&#39;INSERT OR IGNORE INTO IPv6_Blocks (cidr, prefix_len, start_bin, end_bin, created_at) VALUES (:cidr, :prefix_len, :start_bin, :end_bin, :created_at)&#39;);
+	$stmt-&gt;bindValue(&#39;:cidr&#39;, $block[&#39;cidr&#39;], PDO::PARAM_STR);
+	$stmt-&gt;bindValue(&#39;:prefix_len&#39;, $block[&#39;prefix_len&#39;], PDO::PARAM_INT);
+	$stmt-&gt;bindValue(&#39;:start_bin&#39;, $block[&#39;start_bin&#39;], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(&#39;:end_bin&#39;, $block[&#39;end_bin&#39;], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(&#39;:created_at&#39;, time(), PDO::PARAM_INT);
+	$stmt-&gt;execute();
+	$stmt-&gt;closeCursor();
+}
+// IPV6 Prefix Check END
+function getClientIp() {
+	$ip = &#39;&#39;;
+	if (!empty($_SERVER[&#39;HTTP_CLIENT_IP&#39;])) {
+		$ip = $_SERVER[&#39;HTTP_CLIENT_IP&#39;];
+	} elseif (!empty($_SERVER[&#39;HTTP_X_FORWARDED_FOR&#39;])) {
+		$ip = $_SERVER[&#39;HTTP_X_FORWARDED_FOR&#39;];
+	} else {
+		$ip = $_SERVER[&#39;REMOTE_ADDR&#39;];
+	}
+	// Handle multiple IPs in X-Forwarded-For if present
+	if (strpos($ip, &#39;,&#39;) !== false) {
+		$ips = explode(&#39;,&#39;, $ip);
+		$ip = trim($ips[0]); // Take the first IP
+	}
+	return $ip;
+}
+$client_ip = getClientIp();
+
+if (!isIpWhitelisted($db_filename, $client_ip)) {
+	if (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+		IPv6Check($client_ip);
+	} elseif (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+		IPv4Check($client_ip);
+	}
+	else
+	{
+		error_log(&quot;Forbidden access detected $client_ip&quot;);
+		http_response_code(403);
+		exit;
+	}
+}
+
+function IPv6Check($client_ip) {
+	global $db_filename,$PreCheckFailed,$TimeLimit;
+	if (isBlocked($db_filename, $client_ip))
+	{
+		$PreCheckFailed = true;
+	}
+	else
+	{
+		$CounterCheck = $db_filename-&gt;query(&quot;SELECT IP, Counter, TimeStamp FROM IPv6 WHERE IP = &#39;$client_ip&#39; LIMIT 1&quot;);
+		$fields = $CounterCheck-&gt;fetch(PDO::FETCH_ASSOC);
+		$CounterCheck-&gt;closeCursor();
+		$failed_ip = $fields[&#39;IP&#39;] ?? &#39;0&#39;;
+		$failed_counter = $fields[&#39;Counter&#39;] ?? &#39;0&#39;;
+		$failed_timestamp = $fields[&#39;TimeStamp&#39;] ?? time();
+		if ($failed_counter &gt;= 10 &amp;&amp; $failed_timestamp+$TimeLimit &gt;= time())
+		{
+			$PreCheckFailed = true;
+			recordOffenseAndEscalate($db_filename, $client_ip);
+		}
+		else
+		{
+			$stmt = $db_filename-&gt;prepare(&quot;INSERT INTO IPv6 (IP, Counter, TimeStamp) VALUES(:IP, &#39;0&#39;, unixepoch()) ON CONFLICT(IP) DO UPDATE SET Counter = Counter + 1, TimeStamp = unixepoch()&quot;);
+			$stmt-&gt;bindValue(&#39;:IP&#39;, $client_ip);
+			$stmt-&gt;execute();
+			$stmt-&gt;closeCursor();
+		}
+	}
+}
+function IPv4Check($client_ip) {
+	global $db_filename,$PreCheckFailed,$TimeLimit;
+	$CounterCheck = $db_filename-&gt;query(&quot;SELECT IP, Counter, TimeStamp FROM IPv4 WHERE IP = &#39;$client_ip&#39; LIMIT 1&quot;);
+	$fields = $CounterCheck-&gt;fetch(PDO::FETCH_ASSOC);
+	$CounterCheck-&gt;closeCursor();
+	$failed_ip = $fields[&#39;IP&#39;] ?? &#39;0&#39;;
+	$failed_counter = $fields[&#39;Counter&#39;] ?? &#39;0&#39;;
+	$failed_timestamp = $fields[&#39;TimeStamp&#39;] ?? time();
+	if ($failed_counter &gt;= 10 &amp;&amp; $failed_timestamp+$TimeLimit &gt;= time())
+	{
+		$PreCheckFailed = true;
+	}
+	else
+	{
+		$stmt = $db_filename-&gt;prepare(&quot;INSERT INTO IPv4 (IP, Counter, TimeStamp) VALUES(:IP, &#39;0&#39;, unixepoch()) ON CONFLICT(IP) DO UPDATE SET Counter = Counter + 1, TimeStamp = unixepoch()&quot;);
+		$stmt-&gt;bindValue(&#39;:IP&#39;, $client_ip);
+		$stmt-&gt;execute();
+		$stmt-&gt;closeCursor();
+	}
+}
+
+function forbidden_html_code() {
+echo &lt;&lt;&lt;FORBIDDENHTMLCODE
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;title&gt;Access Denied&lt;/title&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;user-scalable=yes, initial-scale=1, width=device-width&quot;&gt;
+&lt;style type=&quot;text/css&quot;&gt;
+.outer {
+display: table;
+position: absolute;
+height: 100%;
+width: 100%;
+}
+.middle {
+display: table-cell;
+vertical-align: middle;
+}
+.inner {
+margin-left: auto;
+margin-right: auto;
+width: 100%;
+}
+body {
+font-family: sans-serif;
+background: #ffffff;
+width:100%;
+top:0;
+left:0;
+margin:0;
+padding:0;
+text-align: center;
+}
+#WarningMainContent {
+border: 1px solid #ff0000;
+margin: 25px auto;
+padding:0px 0px 0px 0px;
+width: fit-content;
+height: fit-content;
+-webkit-border-radius: 5px 5px 5px 5px;
+-moz-border-radius: 5px 5px 5px 5px;
+border-radius: 5px 5px 5px 5px;
+color: #00529B;
+background: #ffe2c3;
+text-align: left;
+display: flex;
+align-items: stretch;
+}
+#Warningalignleft {
+display: flex;
+float: left;
+align-items: center;
+background-color:#ff0000;
+color:#FFFFFF;
+font-size: 14pt;
+text-align: left;
+padding: 15px 20px;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 5px 0px 0px 5px;
+-moz-border-radius: 5px 0px 0px 5px;
+border-radius: 5px 0px 0px 5px;
+}
+#Warningalignright {
+display: flex;
+float: right;
+background-color:#ffa6a6;
+color:#000000;
+font-size: 14pt;
+padding: 15px 20px;
+text-align: left;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 0px 5px 5px 0px;
+-moz-border-radius: 0px 5px 5px 0px;
+border-radius: 0px 5px 5px 0px;
+}
+@media screen and (max-width: 640px) {
+#WarningMainContent {
+margin: 5px auto;
+display: flex;
+flex-direction: column;
+width: calc(100% - 15px);
+}
+#Warningalignleft, #Warningalignright {
+justify-content: center;
+text-align: center;
+box-sizing: border-box;
+}
+#Warningalignleft {
+padding: 5px 20px;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 5px 5px 0px 0px;
+-moz-border-radius: 5px 5px 0px 0px;
+border-radius: 5px 5px 0px 0px;
+}
+#Warningalignright {
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 0px 0px 5px 5px;
+-moz-border-radius: 0px 0px 5px 5px;
+border-radius: 0px 0px 5px 5px;
+}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;outer&quot;&gt;
+&lt;div class=&quot;middle&quot;&gt;
+&lt;div class=&quot;inner&quot;&gt;
+&lt;div id=&quot;WarningMainContent&quot;&gt;
+&lt;div id=&quot;Warningalignleft&quot;&gt;ERROR&lt;/div&gt;
+&lt;div id=&quot;Warningalignright&quot;&gt;Access Denied!&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+FORBIDDENHTMLCODE;
+}
+
+if($PreCheckFailed == true)
+{
+forbidden_html_code();
+exit;
+}
+
+// Start Error Page
+
+// Get the status code from PHP or Apache&#39;s redirect variable
+$code = http_response_code();
+if ($code === 200 &amp;&amp; isset($_SERVER[&#39;REDIRECT_STATUS&#39;])) {
+	$code = (int) $_SERVER[&#39;REDIRECT_STATUS&#39;];
+}
+
+// Default to 500 if accessed directly or unknown
+if ($code &lt; 400) {
+	$code = 500;
+}
+
+// Ensure the browser receives the exact HTTP status header
+http_response_code($code);
+
+$errors = [
+	400 =&gt; [&#39;title&#39; =&gt; &#39;Bad Request&#39;, &#39;message&#39; =&gt; &#39;The server could not understand your request.&#39;],
+	401 =&gt; [&#39;title&#39; =&gt; &#39;Unauthorized&#39;, &#39;message&#39; =&gt; &#39;Authentication is required to access this resource.&#39;],
+	403 =&gt; [&#39;title&#39; =&gt; &#39;Forbidden&#39;, &#39;message&#39; =&gt; &#39;You do not have permission to view this page.&#39;],
+	404 =&gt; [&#39;title&#39; =&gt; &#39;Not Found&#39;, &#39;message&#39; =&gt; &#39;The page you are looking for does not exist.&#39;],
+	405 =&gt; [&#39;title&#39; =&gt; &#39;Method Not Allowed&#39;, &#39;message&#39; =&gt; &#39;The request method is not supported.&#39;],
+	410 =&gt; [&#39;title&#39; =&gt; &#39;Permanently deleted&#39;, &#39;message&#39; =&gt; &#39;The resource existed, was intentionally removed, and has no replacement.&#39;],
+	500 =&gt; [&#39;title&#39; =&gt; &#39;Internal Server Error&#39;, &#39;message&#39; =&gt; &#39;Something went wrong on our end.&#39;],
+	502 =&gt; [&#39;title&#39; =&gt; &#39;Bad Gateway&#39;, &#39;message&#39; =&gt; &#39;Invalid response from the upstream server.&#39;],
+	503 =&gt; [&#39;title&#39; =&gt; &#39;Service Unavailable&#39;, &#39;message&#39; =&gt; &#39;The server is temporarily overloaded or down for maintenance.&#39;],
+	504 =&gt; [&#39;title&#39; =&gt; &#39;Gateway Timeout&#39;, &#39;message&#39; =&gt; &#39;The upstream server failed to respond in time.&#39;],
+];
+
+$error = $errors[$code] ?? [
+	&#39;title&#39; =&gt; &quot;Error $code&quot;,
+	&#39;message&#39; =&gt; &#39;An unexpected error occurred.&#39;
+];
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;title&gt;&lt;?= $code ?&gt; - &lt;?= htmlspecialchars($error[&#39;title&#39;]) ?&gt;&lt;/title&gt;
+&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html;charset=utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;user-scalable=yes, initial-scale=1, width=device-width&quot;&gt;
+&lt;style type=&quot;text/css&quot;&gt;
+body {
+	background: #f4f4f4;
+	width:100%;
+	top:0;
+	left:0;
+	margin:0;
+	padding:0;
+}
+.new_lifted {
+	border-radius:2px;
+	position:relative;
+	padding:1em;
+	background:#fcfcfc;
+	box-shadow: 0px 0px 1px 1px rgba(0,0,0,0.2);
+	-o-box-shadow: 0px 0px 1px 1px  rgba(0,0,0,0.2);
+	-moz-box-shadow: 0px 0px 1px 1px  rgba(0,0,0,0.2);
+	height:auto;
+}
+.new_lifted:before, .new_lifted:after {
+	content: &quot;&quot;;
+	position: absolute;
+	z-index: -1;
+	-ms-transform: skew(-3deg,-2deg);
+	-webkit-transform: skew(-3deg,-2deg);
+	-o-transform: skew(-3deg,-2deg);
+	-moz-transform: skew(-3deg,-2deg);
+	bottom: 14px;
+	box-shadow: 0 15px 5px rgba(0, 0, 0, 0.3);
+	height: 50px;
+	left: 1px;
+	max-width: 50%;
+	width: 50%;
+}
+.new_lifted:after {
+	-ms-transform: skew(3deg,2deg);
+	-webkit-transform: skew(3deg,2deg);
+	-o-transform: skew(3deg,2deg);
+	-moz-transform: skew(3deg,2deg);
+	left: auto;
+	right: 1px;
+}
+.rootcontainer {
+	bottom: 0;
+	height: 90%;
+	left: 0;
+	margin: auto;
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 800px;
+}
+#logo-text
+{
+	width:800px;
+	word-break: break-all;
+}
+#logo-text a
+{
+	font-size:400%;
+	color:#4671D5;
+	text-decoration:none;
+	border-bottom:1px dotted;
+	left:10px;
+}
+hr {
+	border: 0;
+	height: 1px;
+	background-image: linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+	margin-bottom:20px;
+}
+@media only screen and (max-device-width : 640px)
+{
+#logo-text
+{
+	margin: 0 auto;
+	width:90%;
+}
+#logo-text a
+{
+	font-size:200%;
+}
+.new_lifted {
+	margin: 0 auto;
+	width:90%;
+}
+.rootcontainer {
+	width: 90%;
+}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;rootcontainer&quot;&gt;
+&lt;div id=&quot;logo-text&quot;&gt;&lt;span&gt;&lt;a href=&quot;/&quot;&gt;&lt;?php echo $badpage;?&gt;&lt;/span&gt;&lt;/a&gt;&lt;/div&gt;
+&lt;div style=&quot;margin-bottom:20px;&quot;&gt;&lt;/div&gt;
+&lt;div class=&quot;new_lifted&quot;&gt;
+&lt;div style=&quot;text-align: right;&quot;&gt;&lt;h1&gt;&lt;?= $code ?&gt;&lt;/h1&gt;&lt;/div&gt;
+&lt;hr&gt;
+&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; xmlns:xlink=&quot;http://www.w3.org/1999/xlink&quot; width=&quot;50&quot; height=&quot;50&quot; viewBox=&quot;0 0 380 330&quot; style=&quot;float:left; margin:10px;&quot; title=&quot;Alert&quot; alt=&quot;Alert&quot;&gt;
+&lt;defs&gt;
+&lt;linearGradient id=&quot;linearGradient3134&quot;&gt;
+&lt;stop stop-color=&quot;#f54c4c&quot; offset=&quot;0&quot;/&gt;
+&lt;stop stop-color=&quot;#ba1313&quot; offset=&quot;0.5&quot;/&gt;
+&lt;stop stop-color=&quot;#9a1919&quot; offset=&quot;1&quot;/&gt;
+&lt;/linearGradient&gt;
+&lt;linearGradient id=&quot;linearGradient3140&quot; y2=&quot;237.7&quot; xlink:href=&quot;#linearGradient3134&quot; gradientUnits=&quot;userSpaceOnUse&quot; y1=&quot;4.32&quot; x2=&quot;245&quot; x1=&quot;91.3&quot;/&gt;
+&lt;filter id=&quot;filter3172&quot;&gt;
+&lt;feGaussianBlur stdDeviation=&quot;5.092&quot;/&gt;
+&lt;/filter&gt;
+&lt;linearGradient id=&quot;linearGradient2184&quot; y2=&quot;328.8&quot; xlink:href=&quot;#linearGradient3134&quot; gradientUnits=&quot;userSpaceOnUse&quot; x2=&quot;334.5&quot; y1=&quot;90.9&quot; x1=&quot;125.6&quot;/&gt;
+&lt;/defs&gt;
+&lt;g transform=&quot;translate(-15 -37)&quot;&gt;
+&lt;path d=&quot;m213.05 47.378c-4.21 0.218-8.03 2.547-10.15 6.193l-168.96 291.54c-2.239 3.86-2.246 8.63-0.018 12.5 2.227 3.87 6.352 6.26 10.819 6.27l336.93 0.53c4.47 0.01 8.6-2.36 10.85-6.23 2.24-3.86 2.25-8.63 0.03-12.51l-168.02-292.06c-2.35-4.071-6.78-6.478-11.48-6.232zm0.61 37.462l146.41 254.53-293.65-0.46 147.24-254.07z&quot; fill-opacity=&quot;0.8&quot; filter=&quot;url(#filter3172)&quot; fill=&quot;#777&quot;/&gt;
+&lt;g stroke-linejoin=&quot;round&quot; stroke-linecap=&quot;round&quot;&gt;
+&lt;path d=&quot;m199.83 41.494c-4.22 0.218-8.04 2.547-10.16 6.194l-168.96 291.53c-2.237 3.87-2.244 8.64-0.016 12.51s6.352 6.26 10.819 6.26l336.93 0.53c4.47 0.02 8.61-2.36 10.85-6.22 2.24-3.87 2.25-8.63 0.03-12.51l-168.01-292.06c-2.35-4.075-6.79-6.482-11.48-6.236v0zm0.6 37.462l146.41 254.52-293.65-0.45 147.24-254.07z&quot; stroke=&quot;#870000&quot; stroke-width=&quot;6.25&quot; fill=&quot;url(#linearGradient2184)&quot;/&gt;
+&lt;path stroke=&quot;url(#linearGradient3140)&quot; stroke-width=&quot;20.69&quot; fill=&quot;url(#linearGradient3140)&quot; d=&quot;m 230.7 197.9 l -278.8 -0.45 139.8 -241.2 139 241.7 z&quot; transform=&quot;matrix(1.208 0 0 1.208 89.7 106.9)&quot;/&gt;
+&lt;/g&gt;
+&lt;path d=&quot;m199.89 117.76c-2.6 0.14-4.96 1.6-6.27 3.89l-104.42 183.11c-1.379 2.42-1.383 5.42-0.007 7.85 1.377 2.43 3.926 3.93 6.687 3.93l208.22 0.34c2.76 0 5.31-1.49 6.7-3.91 1.39-2.43 1.39-5.42 0.02-7.86l-103.83-183.43c-1.45-2.56-4.19-4.07-7.1-3.92z&quot; fill=&quot;#fff&quot;/&gt;
+&lt;path d=&quot;m203.69 256.44h-5.34c-0.55-9.45-2.39-20.78-5.51-33.96l-6.35-26.88c-3.8-16.11-5.7-27.65-5.7-34.61 0-14.06 6.71-21.09 20.14-21.09 5.88 0 10.74 1.94 14.57 5.83s5.75 8.85 5.75 14.88c0 6.41-2.02 18.07-6.07 34.99l-6.44 26.88c-2.26 9.45-3.95 20.77-5.05 33.96zm-2.49 17.64c6.26 0 11.1 2.13 14.53 6.39 3.44 4.26 5.15 8.81 5.15 13.67 0 6.4-2.08 11.33-6.25 14.79-4.17 3.45-8.64 5.17-13.43 5.17-6.31 0-11.17-2.11-14.57-6.34s-5.1-8.77-5.1-13.62c0-5.66 1.88-10.42 5.65-14.28s8.45-5.78 14.02-5.78z&quot;/&gt;
+&lt;/g&gt;
+&lt;/svg&gt;
+&lt;div style=&quot;font-size:200%&quot;&gt;&lt;?= $code ?&gt; &lt;?= htmlspecialchars($error[&#39;title&#39;]) ?&gt;&lt;/div&gt;
+&lt;div style=&quot;font-size:125%&quot;&gt;&lt;?= htmlspecialchars($error[&#39;message&#39;]) ?&gt;&lt;/div&gt;
+&lt;div style=&quot;margin-bottom:50px;&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+</figure>
+</maincode>
+<p>Create a new PHP file to clean old IP addresses</p>
+<maincode>
+<figure>
+<figcaption>/var/www/Error/DB-Maintenance-15-Min.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$TimeLimit = &#39;10800&#39;;
+$db_filename = new PDO(&#39;sqlite:/var/www/Error/db/IPAddresses.db&#39;, null, null, [PDO::ATTR_TIMEOUT =&gt; 30,PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES, false]);
+$db_filename-&gt;exec(&#39;PRAGMA synchronous = NORMAL;&#39;);
+$del = $db_filename-&gt;prepare(&#39;DELETE FROM IPv6 WHERE TimeStamp &lt;= :created_at&#39;);
+$del-&gt;bindValue(&#39;:created_at&#39;, time()-$TimeLimit, PDO::PARAM_INT);
+$del-&gt;execute();
+$del-&gt;closeCursor();
+$del = $db_filename-&gt;prepare(&#39;DELETE FROM IPv4 WHERE TimeStamp &lt;= :created_at&#39;);
+$del-&gt;bindValue(&#39;:created_at&#39;, time()-$TimeLimit, PDO::PARAM_INT);
+$del-&gt;execute();
+$del-&gt;closeCursor();
+$del = $db_filename-&gt;prepare(&#39;DELETE FROM IPv6_Blocks WHERE created_at &lt;= :created_at&#39;);
+$del-&gt;bindValue(&#39;:created_at&#39;, time()-$TimeLimit, PDO::PARAM_INT);
+$del-&gt;execute();
+$del-&gt;closeCursor();
+?&gt;</code></pre>
+</figure>
+</maincode>
+<p style="font-weight: bold;">Crontab Setup</p>
+<p>Add a cron job by editing cron <span class="code-group"><span class="code-group-plain">crontab -e</span></span></p>
+<p>Add new cron running every 15 minutes for cleaning IP addresses <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="cronjob">*/15 * * * * /usr/bin/php /var/www/Error/DB-Maintenance-15-Min.php</span></span><span onclick="copyToClipboard('cronjob')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>For Apache (Add it to your Directory config) in host config file.</p>
+<span class="code-group"><span class="code-group-box">ErrorDocument 400 /Error/error.php<br>
+ErrorDocument 401 /Error/error.php<br>
+ErrorDocument 403 /Error/error.php<br>
+ErrorDocument 404 /Error/error.php<br>
+ErrorDocument 405 /Error/error.php<br>
+ErrorDocument 410 /Error/error.php<br>
+ErrorDocument 500 /Error/error.php<br>
+ErrorDocument 502 /Error/error.php<br>
+ErrorDocument 503 /Error/error.php<br>
+ErrorDocument 504 /Error/error.php</span></span>
+<p>For Nginx <span class="code-group"><span class="code-group-plain">error_page 400 401 403 404 410 500 502 503 504 /Error/error.php;</span></span></p>
+<p style="font-weight: bold;">PHP form for manually whitelisting or excluding IPs form block check.</p>
+<maincode>
+<figure>
+<figcaption>/var/www/Error/WhiteListIP.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$db_filename = new PDO(&#39;sqlite:/var/www/Error/db/IPAddresses.db&#39;, null, null, [PDO::ATTR_TIMEOUT =&gt; 30,PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES, false]);
+$db_filename-&gt;exec(&#39;PRAGMA synchronous = NORMAL;&#39;);
+// Whitelist check START
+function cidrToBinaryRange(string $cidr): ?array {
+	if (!str_contains($cidr, &#39;/&#39;)) {
+		$bin = @inet_pton($cidr);
+		return $bin !== false ? [$bin, $bin] : null;
+	}
+	[$ip, $prefix] = explode(&#39;/&#39;, $cidr, 2);
+	$binIp = @inet_pton($ip);
+	$prefix = (int) $prefix;
+	if ($binIp === false) {
+		return null;
+	}
+	$byteLen = strlen($binIp); // 4 for IPv4, 16 for IPv6
+	$maxBits = $byteLen * 8;
+	if ($prefix &lt; 0 || $prefix &gt; $maxBits) {
+		return null;
+	}
+	// Build binary netmask
+	$mask = str_repeat(&quot;\xff&quot;, intdiv($prefix, 8));
+	$remainder = $prefix % 8;
+	if ($remainder &gt; 0) {
+		$mask .= chr(0xff &lt;&lt; (8 - $remainder));
+	}
+	$mask = str_pad($mask, $byteLen, &quot;\x00&quot;);
+	$start = $binIp &amp; $mask;
+	$end   = $start | (~$mask);
+	return [$start, $end];
+}
+
+// Example: Inserting a rule
+function addWhitelistEntry(PDO $pdo, string $cidr): bool {
+	$range = cidrToBinaryRange($cidr);
+	if (!$range) return false;
+	$stmt = $pdo-&gt;prepare(&#39;INSERT INTO IP_Whitelist (cidr, ip_start, ip_end) VALUES (?, ?, ?)&#39;);
+	$stmt-&gt;bindValue(1, $cidr, PDO::PARAM_STR);
+	$stmt-&gt;bindValue(2, $range[0], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(3, $range[1], PDO::PARAM_LOB);
+	return $stmt-&gt;execute();
+}
+
+function isIpWhitelisted(PDO $pdo, string $clientIp): bool {
+	$binIp = @inet_pton($clientIp);
+	if ($binIp === false) {
+		return false;
+	}
+	$stmt = $pdo-&gt;prepare(&#39;SELECT 1 FROM IP_Whitelist WHERE length(ip_start) = length(:ip) AND :ip BETWEEN ip_start AND ip_end LIMIT 1&#39;);
+	$stmt-&gt;bindValue(&#39;:ip&#39;, $binIp, PDO::PARAM_LOB);
+	$stmt-&gt;execute();
+	return (bool) $stmt-&gt;fetchColumn();
+}
+// Whitelist check END
+function isValidIpOrCidr(string $input): bool {
+	// Split into IP and optional prefix
+	$parts = explode(&#39;/&#39;, $input);
+	// Fail if there is more than one slash
+	if (count($parts) &gt; 2) {
+		return false;
+	}
+	$ip = $parts[0];
+	// 1. Validate a standalone IP address (no prefix)
+	if (count($parts) === 1) {
+		return filter_var($ip, FILTER_VALIDATE_IP) !== false;
+	}
+	// 2. Validate IP + CIDR prefix
+	$prefix = $parts[1];
+	// Ensure prefix consists strictly of digits (no spaces, signs, or empty string)
+	if (!ctype_digit($prefix)) {
+		return false;
+	}
+	$prefixInt = (int) $prefix;
+	// Check IPv4 (prefix 0–32)
+	if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+		return $prefixInt &gt;= 0 &amp;&amp; $prefixInt &lt;= 32;
+	}
+	// Check IPv6 (prefix 0–128)
+	if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+		return $prefixInt &gt;= 0 &amp;&amp; $prefixInt &lt;= 128;
+	}
+	return false;
+}
+
+$formerror = false;
+if ($_SERVER[&quot;REQUEST_METHOD&quot;] == &quot;POST&quot; &amp;&amp; isset($_POST[&#39;submit_hostname&#39;])) {
+$hostname = $_POST[&#39;hostname&#39;];
+$hostname = trim($hostname);
+if(empty($hostname))
+{
+$formerror = true;
+$statusmessage = &#39;Error!&#39;;
+$message = &#39;Empty input&#39;;
+$errorstyle = &#39;message_error&#39;;
+}
+if (!isValidIpOrCidr($hostname) &amp;&amp; !$formerror) {
+$formerror = true;
+$statusmessage = &#39;Error!&#39;;
+$message = &quot;Invalid IP or prefix $hostname&quot;;
+$errorstyle = &#39;message_error&#39;;
+}
+if (isIpWhitelisted($db_filename, $hostname) &amp;&amp; !$formerror) {
+$formerror = true;
+$statusmessage = &#39;Error!&#39;;
+$message = &quot;IP already whitelisted ($hostname)&quot;;
+$errorstyle = &#39;message_error&#39;;
+}
+if (!$formerror){
+addWhitelistEntry($db_filename, $hostname);
+$statusmessage = &#39;Success!&#39;;
+$message = &quot;IP ($hostname) added to whitelist&quot;;
+$errorstyle = &#39;message_success&#39;;
+}
+}
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;title&gt;Whitelist&lt;/title&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;user-scalable=yes, initial-scale=1, width=device-width&quot;&gt;
+&lt;link rel=&quot;icon&quot; href=&quot;data:;base64,iVBORw0KGgo=&quot;&gt;
+&lt;style&gt;
+Html, body{
+height:100%;
+margin:0px;
+padding:0px;
+}
+.grandParentContaniner{
+display:table;
+height:100%;
+margin: 0 auto;
+}
+.parentContainer{
+display:table-cell;
+vertical-align:middle;
+}
+.parentContainer #loginForm{
+padding:10px;
+width:auto;
+}
+.form-inline {
+display: flex;
+flex-flow: row wrap;
+align-items: center;
+}
+.form-inline label {
+margin: 5px 10px 5px 0;
+}
+.input {
+vertical-align: middle;
+margin: 5px 10px 5px 0;
+padding: 10px;
+background-color: #fff;
+border: 1px solid #ddd;
+}
+textarea:focus, input:focus{
+outline: none;
+}
+.message_error {
+padding: 5px;
+margin: 10px;
+background-color: #f44336;
+color: #fff;
+}
+.message_success {
+padding: 5px;
+margin: 10px;
+background-color: #55aa00;
+color: #fff;
+}
+/*  Split Button Start */
+.split-btn {
+position: relative;
+display: inline-flex;
+font-family: sans-serif;
+}
+.split-btn__main,
+.split-btn__toggle {
+background-color: #2563eb;
+color: #fff;
+border: none;
+padding: 10px 16px;
+font-size: 15px;
+cursor: pointer;
+}
+.split-btn__toggle {
+border-left: 1px solid rgba(255, 255, 255, 0.3);
+padding: 10px 12px;
+}
+.split-btn__main:hover,
+.split-btn__toggle:hover {
+background-color: #1d4ed8;
+}
+.split-btn__menu {
+display: none;
+position: absolute;
+top: calc(100% + 2px);
+min-width: 170px;
+margin: 0;
+padding: 0;
+list-style: none;
+background: #fff;
+border: 1px solid #e5e7eb;
+border-radius: 3px;
+box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+z-index: 10;
+}
+.split-btn.is-open .split-btn__menu {
+display: block;
+}
+.split-btn__menu a {
+display: block;
+padding: 8px 14px;
+color: #1f2937;
+text-decoration: none;
+font-size: 14px;
+}
+.split-btn__menu a:hover {
+background-color: #f3f4f6;
+}
+/*  Split Button End */
+@media screen and (max-width: 640px) {
+.input {
+margin: 5px 0;
+}
+.grandParentContaniner{
+width: 100%;
+}
+.form-inline {
+flex-direction: column;
+align-items: stretch;
+}
+}
+@media (prefers-color-scheme: dark) {
+body{
+background: #000;
+color: #fff;
+}
+input[type=&quot;text&quot;], input[type=&quot;password&quot;], textarea {
+background-color : #000;
+color: #fff;
+}
+.dropdown-content {
+box-shadow: 0px 8px 16px 0px rgba(135,161,229,0.4);
+}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;grandParentContaniner&quot;&gt;
+&lt;div class=&quot;parentContainer&quot;&gt;
+&lt;?php
+if(isset($message))
+{
+	echo &#39;&lt;div class=&quot;&#39;.$errorstyle.&#39;&quot;&gt;&#39;.&quot;\n&quot;;
+	echo &#39;&lt;div style=&quot;text-align: center;margin:10px;&quot;&gt;&lt;strong&gt;&#39;.$statusmessage.&#39;&lt;/strong&gt;&lt;/div&gt;&#39;.&quot;\n&quot;;
+	echo &quot;&lt;div&gt;&quot; . $message . &quot;&lt;/div&gt;\n&quot;;
+	echo &#39;&lt;/div&gt;&#39;.&quot;\n&quot;;
+}
+?&gt;
+&lt;form method=&quot;POST&quot; id=&quot;hostname&quot;&gt;
+&lt;div id=&#39;loginForm&#39; class=&quot;form-inline&quot;&gt;
+&lt;input id=&quot;hostname&quot; name=&quot;hostname&quot; type=&quot;text&quot; class=&quot;input&quot; style=&quot;width: 500px;&quot; placeholder=&#39;IPv6 / IPv4 Address (with prefix)&#39; required&gt;
+&lt;div style=&quot;display: flex;flex-flow: row wrap;&quot;&gt;
+&lt;div class=&quot;split-btn&quot;&gt;
+&lt;input type=&quot;submit&quot; name=&quot;submit_hostname&quot; id=&quot;submit&quot; value=&quot;Submit&quot; class=&quot;split-btn__main&quot;&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/form&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+</figure>
+</maincode>
+<p style="font-weight: bold;">Manually blocking IPs on failed login attempts</p>
+<p>Call the blocking code at the top on your login page <span class="code-group"><span class="code-group-plain">include('/var/www/Error/ip-check.php');</span></span> and on each login failure call <span class="code-group"><span class="code-group-plain">IPViolation();</span></span> which will block the IP after 10 failures, change the retries in the code.</p>
+<maincode>
+<figure>
+<figcaption>/var/www/Error/ip-check.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$TimeLimit = &#39;10800&#39;;
+$PreCheckFailed = false;
+$db_filename = new PDO(&#39;sqlite:/var/www/Error/db/IPAddresses.db&#39;, null, null, [PDO::ATTR_TIMEOUT =&gt; 30,PDO::ATTR_ERRMODE =&gt; PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES, false]);
+$db_filename-&gt;exec(&#39;PRAGMA synchronous = NORMAL;&#39;);
+// Whitelist check START
+function cidrToBinaryRange(string $cidr): ?array {
+	if (!str_contains($cidr, &#39;/&#39;)) {
+		$bin = @inet_pton($cidr);
+		return $bin !== false ? [$bin, $bin] : null;
+	}
+	[$ip, $prefix] = explode(&#39;/&#39;, $cidr, 2);
+	$binIp = @inet_pton($ip);
+	$prefix = (int) $prefix;
+	if ($binIp === false) {
+		return null;
+	}
+	$byteLen = strlen($binIp); // 4 for IPv4, 16 for IPv6
+	$maxBits = $byteLen * 8;
+	if ($prefix &lt; 0 || $prefix &gt; $maxBits) {
+		return null;
+	}
+	// Build binary netmask
+	$mask = str_repeat(&quot;\xff&quot;, intdiv($prefix, 8));
+	$remainder = $prefix % 8;
+	if ($remainder &gt; 0) {
+		$mask .= chr(0xff &lt;&lt; (8 - $remainder));
+	}
+	$mask = str_pad($mask, $byteLen, &quot;\x00&quot;);
+	$start = $binIp &amp; $mask;
+	$end   = $start | (~$mask);
+	return [$start, $end];
+}
+
+// Example: Inserting a rule
+function addWhitelistEntry(PDO $pdo, string $cidr): bool {
+	$range = cidrToBinaryRange($cidr);
+	if (!$range) return false;
+	$stmt = $pdo-&gt;prepare(&#39;INSERT INTO IP_Whitelist (cidr, ip_start, ip_end) VALUES (?, ?, ?)&#39;);
+	$stmt-&gt;bindValue(1, $cidr, PDO::PARAM_STR);
+	$stmt-&gt;bindValue(2, $range[0], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(3, $range[1], PDO::PARAM_LOB);
+	return $stmt-&gt;execute();
+}
+
+function isIpWhitelisted(PDO $pdo, string $clientIp): bool {
+	$binIp = @inet_pton($clientIp);
+	if ($binIp === false) {
+		return false;
+	}
+	$stmt = $pdo-&gt;prepare(&#39;SELECT 1 FROM IP_Whitelist WHERE length(ip_start) = length(:ip) AND :ip BETWEEN ip_start AND ip_end LIMIT 1&#39;);
+	$stmt-&gt;bindValue(&#39;:ip&#39;, $binIp, PDO::PARAM_LOB);
+	$stmt-&gt;execute();
+	return (bool) $stmt-&gt;fetchColumn();
+}
+// Whitelist check END
+
+// IPV6 Prefix Check START
+function ipv6ToCidrRange(string $ip, int $prefixLen): array {
+	$bin = inet_pton($ip);
+	if ($bin === false || strlen($bin) !== 16) {
+		throw new InvalidArgumentException(&quot;Invalid IPv6 address: $ip&quot;);
+	}
+	$start = &#39;&#39;;
+	$end   = &#39;&#39;;
+	for ($i = 0; $i &lt; 16; $i++) {
+		$bits = max(0, min(8, $prefixLen - ($i * 8)));
+		$mask = $bits === 0 ? 0 : (0xFF &lt;&lt; (8 - $bits)) &amp; 0xFF;
+		$byte = ord($bin[$i]);
+		$start .= chr($byte &amp; $mask);
+		$end   .= chr(($byte &amp; $mask) | (~$mask &amp; 0xFF));
+	}
+	$cidr = inet_ntop($start) . &#39;/&#39; . $prefixLen;
+	return [
+		&#39;cidr&#39;       =&gt; $cidr,
+		&#39;prefix_len&#39; =&gt; $prefixLen,
+		&#39;start_bin&#39;  =&gt; $start,
+		&#39;end_bin&#39;    =&gt; $end,
+	];
+}
+function isBlocked(PDO $pdo, string $ip): bool {
+	$bin = inet_pton($ip);
+	$stmt = $pdo-&gt;prepare(&#39;SELECT 1 FROM IPv6_Blocks WHERE start_bin &lt;= :ip AND end_bin &gt;= :ip LIMIT 1&#39;);
+	$stmt-&gt;bindValue(&#39;:ip&#39;, $bin, PDO::PARAM_LOB);
+	$stmt-&gt;execute();
+	return (bool) $stmt-&gt;fetchColumn();
+}
+function recordOffenseAndEscalate(PDO $pdo, string $ip, int $threshold = 3): string {
+	if (isBlocked($pdo, $ip)) {
+		return &quot;Already blocked&quot;;
+	}
+	$pdo-&gt;beginTransaction();
+	// 1. Insert the initial /64 block
+	$block64 = ipv6ToCidrRange($ip, 64);
+	insertBlock($pdo, $block64);
+	// 2. Check escalation: /64 -&gt; /56 -&gt; /48
+	$escalationSteps = [
+		[&#39;child&#39; =&gt; 64, &#39;parent&#39; =&gt; 56],
+		[&#39;child&#39; =&gt; 56, &#39;parent&#39; =&gt; 48],
+	];
+	$activeCidr = $block64[&#39;cidr&#39;];
+	foreach ($escalationSteps as $step) {
+		$parent = ipv6ToCidrRange($ip, $step[&#39;parent&#39;]);
+		// Count child blocks inside this parent range
+		$stmt = $pdo-&gt;prepare(&#39;SELECT COUNT(*) FROM IPv6_Blocks WHERE prefix_len = :child AND start_bin &gt;= :start AND end_bin &lt;= :end&#39;);
+		$stmt-&gt;bindValue(&#39;:child&#39;, $step[&#39;child&#39;], PDO::PARAM_INT);
+		$stmt-&gt;bindValue(&#39;:start&#39;, $parent[&#39;start_bin&#39;], PDO::PARAM_LOB);
+		$stmt-&gt;bindValue(&#39;:end&#39;, $parent[&#39;end_bin&#39;], PDO::PARAM_LOB);
+		$stmt-&gt;execute();
+		if ((int) $stmt-&gt;fetchColumn() &gt;= $threshold) {
+			// Remove smaller child blocks and replace with the wider parent block
+			$del = $pdo-&gt;prepare(&#39;DELETE FROM IPv6_Blocks WHERE start_bin &gt;= :start AND end_bin &lt;= :end&#39;);
+			$del-&gt;bindValue(&#39;:start&#39;, $parent[&#39;start_bin&#39;], PDO::PARAM_LOB);
+			$del-&gt;bindValue(&#39;:end&#39;, $parent[&#39;end_bin&#39;], PDO::PARAM_LOB);
+			$del-&gt;execute();
+			$del-&gt;closeCursor();
+			insertBlock($pdo, $parent);
+			$activeCidr = $parent[&#39;cidr&#39;];
+		} else {
+			break; // Stop escalating if threshold isn&#39;t met
+		}
+	}
+	$pdo-&gt;commit();
+	return $activeCidr;
+}
+function insertBlock(PDO $pdo, array $block): void {
+	$stmt = $pdo-&gt;prepare(&#39;INSERT OR IGNORE INTO IPv6_Blocks (cidr, prefix_len, start_bin, end_bin, created_at) VALUES (:cidr, :prefix_len, :start_bin, :end_bin, :created_at)&#39;);
+	$stmt-&gt;bindValue(&#39;:cidr&#39;, $block[&#39;cidr&#39;], PDO::PARAM_STR);
+	$stmt-&gt;bindValue(&#39;:prefix_len&#39;, $block[&#39;prefix_len&#39;], PDO::PARAM_INT);
+	$stmt-&gt;bindValue(&#39;:start_bin&#39;, $block[&#39;start_bin&#39;], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(&#39;:end_bin&#39;, $block[&#39;end_bin&#39;], PDO::PARAM_LOB);
+	$stmt-&gt;bindValue(&#39;:created_at&#39;, time(), PDO::PARAM_INT);
+	$stmt-&gt;execute();
+	$stmt-&gt;closeCursor();
+}
+// IPV6 Prefix Check END
+function getClientIp() {
+	$ip = &#39;&#39;;
+	if (!empty($_SERVER[&#39;HTTP_CLIENT_IP&#39;])) {
+		$ip = $_SERVER[&#39;HTTP_CLIENT_IP&#39;];
+	} elseif (!empty($_SERVER[&#39;HTTP_X_FORWARDED_FOR&#39;])) {
+		$ip = $_SERVER[&#39;HTTP_X_FORWARDED_FOR&#39;];
+	} else {
+		$ip = $_SERVER[&#39;REMOTE_ADDR&#39;];
+	}
+	// Handle multiple IPs in X-Forwarded-For if present
+	if (strpos($ip, &#39;,&#39;) !== false) {
+		$ips = explode(&#39;,&#39;, $ip);
+		$ip = trim($ips[0]); // Take the first IP
+	}
+	return $ip;
+}
+$client_ip = getClientIp();
+
+if (!isIpWhitelisted($db_filename, $client_ip)) {
+	if (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+		IPv6Check($client_ip);
+	} elseif (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+		IPv4Check($client_ip);
+	}
+	else
+	{
+		error_log(&quot;Forbidden access detected $client_ip&quot;);
+		http_response_code(403);
+		exit;
+	}
+}
+
+function IPv6Check($client_ip) {
+	global $db_filename,$PreCheckFailed,$TimeLimit;
+	if (isBlocked($db_filename, $client_ip))
+	{
+		$PreCheckFailed = true;
+	}
+	else
+	{
+		$CounterCheck = $db_filename-&gt;query(&quot;SELECT IP, Counter, TimeStamp FROM IPv6 WHERE IP = &#39;$client_ip&#39; LIMIT 1&quot;);
+		$fields = $CounterCheck-&gt;fetch(PDO::FETCH_ASSOC);
+		$CounterCheck-&gt;closeCursor();
+		$failed_ip = $fields[&#39;IP&#39;] ?? &#39;0&#39;;
+		$failed_counter = $fields[&#39;Counter&#39;] ?? &#39;0&#39;;
+		$failed_timestamp = $fields[&#39;TimeStamp&#39;] ?? time();
+		if ($failed_counter &gt;= 10 &amp;&amp; $failed_timestamp+$TimeLimit &gt;= time())
+		{
+			$PreCheckFailed = true;
+		}
+	}
+}
+function IPv4Check($client_ip) {
+	global $db_filename,$PreCheckFailed,$TimeLimit;
+	$CounterCheck = $db_filename-&gt;query(&quot;SELECT IP, Counter, TimeStamp FROM IPv4 WHERE IP = &#39;$client_ip&#39; LIMIT 1&quot;);
+	$fields = $CounterCheck-&gt;fetch(PDO::FETCH_ASSOC);
+	$CounterCheck-&gt;closeCursor();
+	$failed_ip = $fields[&#39;IP&#39;] ?? &#39;0&#39;;
+	$failed_counter = $fields[&#39;Counter&#39;] ?? &#39;0&#39;;
+	$failed_timestamp = $fields[&#39;TimeStamp&#39;] ?? time();
+	if ($failed_counter &gt;= 10 &amp;&amp; $failed_timestamp+$TimeLimit &gt;= time())
+	{
+		$PreCheckFailed = true;
+	}
+}
+
+function IPViolation() {
+global $db_filename,$PreCheckFailed,$TimeLimit,$client_ip;
+if (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) &amp;&amp; $PreCheckFailed !== true) {
+	$CounterCheck = $db_filename-&gt;query(&quot;SELECT IP, Counter, TimeStamp FROM IPv6 WHERE IP = &#39;$client_ip&#39; LIMIT 1&quot;);
+	$fields = $CounterCheck-&gt;fetch(PDO::FETCH_ASSOC);
+	$CounterCheck-&gt;closeCursor();
+	$failed_ip = $fields[&#39;IP&#39;] ?? &#39;0&#39;;
+	$failed_counter = $fields[&#39;Counter&#39;] ?? &#39;0&#39;;
+	$failed_timestamp = $fields[&#39;TimeStamp&#39;] ?? time();
+	if ($failed_counter &gt;= 10 &amp;&amp; $failed_timestamp+$TimeLimit &gt;= time())
+	{
+		recordOffenseAndEscalate($db_filename, $client_ip);
+	}
+	$stmt = $db_filename-&gt;prepare(&quot;INSERT INTO IPv6 (IP, Counter, TimeStamp) VALUES(:IP, &#39;0&#39;, unixepoch()) ON CONFLICT(IP) DO UPDATE SET Counter = Counter + 1, TimeStamp = unixepoch()&quot;);
+	$stmt-&gt;bindValue(&#39;:IP&#39;, $client_ip);
+	$stmt-&gt;execute();
+	$stmt-&gt;closeCursor();
+} elseif (filter_var($client_ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) &amp;&amp; $PreCheckFailed !== true) {
+	$stmt = $db_filename-&gt;prepare(&quot;INSERT INTO IPv4 (IP, Counter, TimeStamp) VALUES(:IP, &#39;0&#39;, unixepoch()) ON CONFLICT(IP) DO UPDATE SET Counter = Counter + 1, TimeStamp = unixepoch()&quot;);
+	$stmt-&gt;bindValue(&#39;:IP&#39;, $client_ip);
+	$stmt-&gt;execute();
+	$stmt-&gt;closeCursor();
+}
+}
+
+function forbidden_html_code() {
+echo &lt;&lt;&lt;FORBIDDENHTMLCODE
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;title&gt;Access Denied&lt;/title&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;user-scalable=yes, initial-scale=1, width=device-width&quot;&gt;
+&lt;style type=&quot;text/css&quot;&gt;
+.outer {
+display: table;
+position: absolute;
+height: 100%;
+width: 100%;
+}
+.middle {
+display: table-cell;
+vertical-align: middle;
+}
+.inner {
+margin-left: auto;
+margin-right: auto;
+width: 100%;
+}
+body {
+font-family: sans-serif;
+background: #ffffff;
+width:100%;
+top:0;
+left:0;
+margin:0;
+padding:0;
+text-align: center;
+}
+#WarningMainContent {
+border: 1px solid #ff0000;
+margin: 25px auto;
+padding:0px 0px 0px 0px;
+width: fit-content;
+height: fit-content;
+-webkit-border-radius: 5px 5px 5px 5px;
+-moz-border-radius: 5px 5px 5px 5px;
+border-radius: 5px 5px 5px 5px;
+color: #00529B;
+background: #ffe2c3;
+text-align: left;
+display: flex;
+align-items: stretch;
+}
+#Warningalignleft {
+display: flex;
+float: left;
+align-items: center;
+background-color:#ff0000;
+color:#FFFFFF;
+font-size: 14pt;
+text-align: left;
+padding: 15px 20px;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 5px 0px 0px 5px;
+-moz-border-radius: 5px 0px 0px 5px;
+border-radius: 5px 0px 0px 5px;
+}
+#Warningalignright {
+display: flex;
+float: right;
+background-color:#ffa6a6;
+color:#000000;
+font-size: 14pt;
+padding: 15px 20px;
+text-align: left;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 0px 5px 5px 0px;
+-moz-border-radius: 0px 5px 5px 0px;
+border-radius: 0px 5px 5px 0px;
+}
+@media screen and (max-width: 640px) {
+#WarningMainContent {
+margin: 5px auto;
+display: flex;
+flex-direction: column;
+width: calc(100% - 15px);
+}
+#Warningalignleft, #Warningalignright {
+justify-content: center;
+text-align: center;
+box-sizing: border-box;
+}
+#Warningalignleft {
+padding: 5px 20px;
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 5px 5px 0px 0px;
+-moz-border-radius: 5px 5px 0px 0px;
+border-radius: 5px 5px 0px 0px;
+}
+#Warningalignright {
+-moz-box-shadow: 0 0 25px #ff0000;
+-webkit-box-shadow: 0 0 25px #ff0000;
+box-shadow: 0 0 25px #ff0000;
+-webkit-border-radius: 0px 0px 5px 5px;
+-moz-border-radius: 0px 0px 5px 5px;
+border-radius: 0px 0px 5px 5px;
+}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;outer&quot;&gt;
+&lt;div class=&quot;middle&quot;&gt;
+&lt;div class=&quot;inner&quot;&gt;
+&lt;div id=&quot;WarningMainContent&quot;&gt;
+&lt;div id=&quot;Warningalignleft&quot;&gt;ERROR&lt;/div&gt;
+&lt;div id=&quot;Warningalignright&quot;&gt;Access Denied!&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+FORBIDDENHTMLCODE;
+}
+
+if($PreCheckFailed == true)
+{
+	forbidden_html_code();
+	exit;
+}
+?&gt;</code></pre>
+</figure>
+</maincode>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

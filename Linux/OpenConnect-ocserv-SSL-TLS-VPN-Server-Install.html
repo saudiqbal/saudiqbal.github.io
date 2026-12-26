@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>OpenConnect ocserv SSL / TLS VPN server install and setup guide</title>
+<meta name="keywords" content="Openconnect, ocserv, SSL, TLS, VPN, server">
+<meta name="description" content="Openconnect ocserv SSL/TLS VPN server install and setup guide">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">OpenConnect ocserv SSL / TLS VPN server install and setup guide</h1>
+<article>
+<p>Are you looking to setup and install your own SSL / TLS VPN server which works from all over the world even with restrictive firewalls and countries then this is a good alternative for Wireguard which is easily blocked.</p>
+<p>Tested on Debian 12 on a fresh install. Use your own VPN subdomain or a dynamic DNS hostname and point to the IPv6 / IPv4 address of your VPN server.</p>
+<p style="font-weight: bold;">Installation of OpenConnect (ocserv) VPN server.</p>
+<p>Create a new bash file in /root/vpnsetup.sh <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="vpnsetup">nano /root/vpnsetup.sh</span></span><span onclick="copyToClipboard('vpnsetup')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span> and paste the content from below.</p>
+<maincode>
+<figure>
+<figcaption>/root/vpnsetup.sh</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">#!/bin/bash
+
+# Text color
+RD=$(echo "\033[01;31m")
+YW=$(echo "\033[33m")
+GN=$(echo "\033[1;92m")
+CL=$(echo "\033[m")
+BFR="\\r\\033[K"
+HOLD="+"
+CM="${GN}✓${CL}"
+CROSS="${RD}✗${CL}"
+
+msg_info() {
+local msg="$1"
+echo -e " ${HOLD} ${YW}${msg}${CL}"
+}
+
+msg_ok() {
+local msg="$1"
+echo -e "${BFR} ${CM} ${GN}${msg}${CL}"
+}
+
+msg_error() {
+local msg="$1"
+echo -e "${BFR} ${CROSS} ${RD}${msg}${CL}"
+}
+
+# chmod 755 setup.sh
+# ./setup.sh
+clear
+echo "=========================================="
+echo "=========  VPN SERVER SETUP  ============="
+echo "=========================================="
+
+function install() {
+apt install ocserv
+#echo "Ocserv server installed!"
+msg_ok "Ocserv server installed!"
+
+openssl ecparam -out /etc/ocserv/server-key.pem -name prime256v1 -genkey
+openssl req -new -days 365 -nodes -x509 -subj "/C=US/ST=Local/L=Local/O=Local/CN=vpn.example.com" -key /etc/ocserv/server-key.pem -out /etc/ocserv/server-cert.pem
+msg_ok "Self signed TLS certificate setup done!"
+
+IPv6Subnet=$(printf "2001:db8:%s"; openssl rand -hex 4 | sed 's/\(....\)/\1:/g; s/.$//');
+IPv6Subnet+="::/64"
+sed -i -e "s?#server-cert = /etc/ocserv/server-cert.pem?server-cert = /etc/ocserv/server-cert.pem?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#server-key = /etc/ocserv/server-key.pem?server-key = /etc/ocserv/server-key.pem?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?keepalive = 32400?keepalive = 25?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?try-mtu-discovery = false?try-mtu-discovery = true?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?idle-timeout = 1200?#idle-timeout = 1200?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?mobile-idle-timeout = 2400?#mobile-idle-timeout = 2400?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?tls-priorities = \"NORMAL:%SERVER_PRECEDENCE:%COMPAT:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1:-VERS-TLS1.3\"?#tls-priorities = \"NORMAL:%SERVER_PRECEDENCE:%COMPAT:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1:-VERS-TLS1.3\"?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#tls-priorities = \"NORMAL:%SERVER_PRECEDENCE:%COMPAT:-RSA:-VERS-SSL3.0:-ARCFOUR-128\"?tls-priorities = \"NORMAL:%SERVER_PRECEDENCE:%COMPAT:-VERS-ALL:+VERS-TLS1.3\"?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?ipv4-network = 192.168.1.0?ipv4-network = 10.37.54.0?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#ipv6-network = fda9:4efe:7e3b:03ea::/48?ipv6-network = $IPv6Subnet?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#ipv6-subnet-prefix = 128?ipv6-subnet-prefix = 128?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#tunnel-all-dns = true?tunnel-all-dns = true?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?# dns = fc00::4be0?dns = 2606:4700:4700::1111?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?dns = 192.168.1.1?dns = 1.1.1.1?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?#route = default?route = default?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?route = 10.0.0.0/8?#route = 10.0.0.0/8?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?route = 172.16.0.0/12?#route = 172.16.0.0/12?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?route = 192.168.0.0/16?#route = 192.168.0.0/16?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?cisco-client-compat = true?cisco-client-compat = false?g" /etc/ocserv/ocserv.conf
+sed -i -e "s?dtls-legacy = true?dtls-legacy = false?g" /etc/ocserv/ocserv.conf
+systemctl restart ocserv
+msg_ok "Ocserv config done!"
+iname=$(ip route | grep default | sed -e "s/^.*dev.//" -e "s/.proto.*//" | sed 's/ //g')
+echo "Configuring Nftables..."
+tee > /etc/nftables.conf &lt;&lt;EOF
+#!/usr/sbin/nft -f
+
+flush ruleset
+
+# ----- IPv4 -----
+table ip filter {
+	chain input {
+		type filter hook input priority 0;
+		# accept traffic originated from us
+		ct state {established, related} accept
+		# loopback
+		iifname lo accept
+
+		# accept all icmp
+		meta l4proto icmp accept
+		meta l4proto igmp accept
+
+		# allow incoming broadcast and multicast (e.g. NTP)
+		pkttype { broadcast,multicast} accept
+
+		tcp dport { 22, 443 } accept
+		udp dport { 443, 68 } accept
+
+		meta l4proto udp reject
+		meta l4proto tcp reject
+		reject
+	}
+
+	chain forward {
+		type filter hook forward priority 0;
+		iifname "$iname" oifname "vpns*" accept
+		iifname "vpns*" oifname "$iname" accept
+	}
+
+	chain output {
+		type filter hook output priority 0;
+	}
+}
+
+
+# ----- IPv6 -----
+table ip6 filter {
+	chain input {
+		type filter hook input priority 0;
+
+		# accept traffic originated from us
+		ct state {established, related} accept
+
+		# loopback
+		iifname lo accept
+
+		# accept all icmp
+		meta l4proto ipv6-icmp accept
+		ip6 ecn not-ect accept
+
+		tcp dport { 22, 443 } accept
+		udp dport { 443, 546 } accept
+
+		meta l4proto udp reject
+		meta l4proto tcp reject
+		reject
+	}
+
+	chain forward {
+		type filter hook forward priority 0;
+		iifname "$iname" oifname "vpns*" accept
+		iifname "vpns*" oifname "$iname" accept
+	}
+
+	chain output {
+		type filter hook output priority 0;
+	}
+}
+
+# ----- IPv4 NAT -----
+table ip nat {
+	chain PREROUTING {
+		type nat hook prerouting priority filter; policy accept;
+	}
+
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "$iname" masquerade
+	}
+}
+
+# ----- IPv6 NAT -----
+table ip6 nat {
+	chain PREROUTING {
+		type nat hook prerouting priority filter; policy accept;
+	}
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "$iname" masquerade
+	}
+}
+EOF
+systemctl enable nftables
+systemctl start nftables
+# Enable forwarding
+sed -i -e "s?#net.ipv4.ip_forward=1?net.ipv4.ip_forward=1?g" /etc/sysctl.conf
+sed -i -e "s?#net.ipv6.conf.all.forwarding=1?net.ipv6.conf.all.forwarding=1?g" /etc/sysctl.conf
+echo "net.ipv6.conf.$iname.accept_ra=2" >> /etc/sysctl.conf
+echo -e "\naccept_ra 2\n" >> /etc/network/interfaces
+sysctl -p
+#echo "Ocserv setup done!"
+msg_ok "Ocserv setup done!"
+show_menu
+}
+
+function adduser() {
+echo -n "Enter Username: "
+read username
+ocpasswd -c /etc/ocserv/passwd $username
+#echo "New user added!"
+msg_ok "New user $username added!"
+answer=yes
+while [ "$answer" = yes ]
+do
+echo -n "Add another user? [y/N]? "
+read answer
+if [ "$answer" != "${answer#[Yy]}" ] ;then
+echo -n "Enter Username: "
+read username
+ocpasswd -c /etc/ocserv/passwd $username
+#echo "New user added!"
+msg_ok "New user $username added!"
+sleep 1
+answer=yes
+fi
+done
+show_menu
+}
+
+function deluser() {
+echo -n "Enter Username: "
+read username
+ocpasswd -c /etc/ocserv/passwd -d $username
+msg_ok "User $username deleted!"
+show_menu
+}
+
+function default_option() {
+clear
+echo "=========================================="
+echo "======== VPN SERVER SETUP DONE  =========="
+echo "=========================================="
+
+}
+
+function show_menu() {
+  echo "Choose an option:"
+  echo "1. Install Ocserv OpenConnect SSL VPN server"
+  echo "2. Add VPN User"
+  echo "3. Delete VPN User"
+  echo "4. Exit setup"
+  echo -n "Enter your choice (1 - 4): "
+  read user_input
+
+  case "$user_input" in
+    1)
+      install
+      ;;
+    2)
+      adduser
+      ;;
+    3)
+      deluser
+      ;;
+    4)
+      default_option
+      ;;
+    *)
+      default_option
+      ;;
+  esac
+}
+
+show_menu
+
+</code></pre>
+</figure>
+</maincode>
+<p>Give execution permission to the bash script <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="chmod">chmod +x /root/vpnsetup.sh</span></span><span onclick="copyToClipboard('chmod')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>Start the installation by running the command <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="run">bash /root/vpnsetup.sh</span></span><span onclick="copyToClipboard('run')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>To add or remove more users run the setup file again just skip installing the server again. The script above generates a self signed certificate and when you connect to your VPN server you will see warning before you connect to it which you can ignore if you are OK with it. If you want a valid certificate then read below.</p>
+<p style="font-weight: bold;">LetsEncrypt certificates</p>
+<p>It is highly recommended to use a valid SSL/TLS certificate to secure your server, for example LetsEncrypt. Change the paths for certificate to LetsEncrypt.</p>
+<p>Install acme.sh</p>
+<p><span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="acmeinstall">curl https://raw.githubusercontent.com/acmesh-official/acme.sh/master/acme.sh | sh</span></span><span onclick="copyToClipboard('acmeinstall')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p><span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="acmedirectory">mkdir -p /etc/LetsEncrypt/vpn</span></span><span onclick="copyToClipboard('acmedirectory')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p><span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="acmevpn">acme.sh --issue --dns dns_acmedns -d 'vpn.example.com' --cert-file /etc/LetsEncrypt/vpn/cert.pem --key-file /etc/LetsEncrypt/vpn/key.pem --fullchain-file /etc/LetsEncrypt/vpn/fullchain.pem --reloadcmd "systemctl reload ocserv" --preferred-chain "ISRG Root X2" --keylength ec-256 --syslog 6</span></span><span onclick="copyToClipboard('acmevpn')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>Now edit the paths for the correct LetsEncrypt certificates in the config file /etc/ocserv/ocserv.conf</p>
+<p>server-cert = /etc/LetsEncrypt/vpn/fullchain.pem</p>
+<p>server-key = /etc/LetsEncrypt/vpn/key.pem</p>
+<p style="font-weight: bold;">OpenConnect Clients</p>
+<p>Android: <a href="https://play.google.com/store/apps/details?id=com.cisco.anyconnect.vpn.android.avf">link</a></p>
+<p>Linux: <a href="https://its.gmu.edu/knowledge-base/how-to-install-cisco-secure-client-on-linux/">link</a></p>
+<p>Windows: <a href="https://gui.openconnect-vpn.net/download/">link</a></p>
+<p>iOS: <a href="https://apps.apple.com/us/app/cisco-secure-client/id1135064690">link</a></p>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

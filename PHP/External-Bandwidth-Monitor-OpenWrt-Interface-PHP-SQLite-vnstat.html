@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>External Bandwidth Monitor for OpenWrt / Interface using PHP and SQLite like Vnstat</title>
+<meta name="description" content="External Bandwidth Monitor for OpenWrt / Interface using PHP and SQLite like Vnstat">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">External Bandwidth Monitor for OpenWrt / Interface using PHP and SQLite like Vnstat</h1>
+<article>
+<p>For personal or testing use recommended. Tested on Debian 13 on a Proxmox VM, Raspberry Pi and a VPS server.</p>
+<p style="font-weight: bold;">Notes</p>
+<p>64 bit system is recommended as the script deals with very large numbers.</p>
+<p>To monitor OpenWrt router use router.php and to monitor a local Linux interface use interface.php file.</p>
+<p>Before installing make sure the time zone is correctly set otherwise you will get incorrect data because the cron job was NOT using the correct time zone even when the time zone was correctly set for the Linux system.
+Change the time zone <span class="code-group"><span class="code-group-plain">date_default_timezone_set('America/New_York');</span></span> in config.php directly to match your local time zone <a href="https://www.php.net/manual/en/timezones.php">[Full List]</a>.</p>
+<p style="font-weight: bold;">Router Setup</p>
+<p>Create a file networkinfo.sh in your OpenWrt router which will transmit Rx and Tx data through an API. Log into your OpenWrt router through SSH and paste the command below in the terminal to create the API.<br>
+<maincode>
+<figure>
+<figcaption>/www/cgi-bin/networkinfo.sh</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">cat << "EOF" >> /www/cgi-bin/networkinfo.sh
+#!/bin/sh
+printf "Content-Type: text/plain\n\n"
+
+# Get the physical device name for the 'wan' interface
+WAN_IFACE=$(ubus call network.interface.wan status | jsonfilter -e '@.l3_device')
+
+if [ -n "$WAN_IFACE" ]; then
+	# Read the RX bytes count from the sysfs entry
+	RX_BYTES=$(cat /sys/class/net/"$WAN_IFACE"/statistics/rx_bytes)
+	#echo "WAN RX Bytes: $RX_BYTES"
+	TX_BYTES=$(cat /sys/class/net/"$WAN_IFACE"/statistics/tx_bytes)
+	#echo "WAN TX Bytes: $TX_BYTES"
+else
+	echo "Could not find WAN physical interface."
+fi
+
+echo "{"
+echo "\"rx_bytes\": \"$RX_BYTES\","
+echo "\"tx_bytes\": \"$TX_BYTES\""
+echo "}"
+exit 0
+EOF
+chmod +x /www/cgi-bin/networkinfo.sh
+</code></pre>
+</figure>
+</maincode>
+<p>Instead of SSH you can also manually copy networkinfo.sh file to /www/cgi-bin/networkinfo.sh using WinSCP and chmod permission to 755. Now open a web browser and open <span class="code-group"><span class="code-group-plain">http://192.168.1.1/cgi-bin/networkinfo.sh</span></span> (your routers IP address) and check if the data is correctly displayed. You will need to upload / chmod the networkinfo.sh file after every sysupgrade, or to preserve it on every sysupgrade go to OpenWrt > System > Backup / Flash firmware > Configuration and add the line <span class="code-group"><span class="code-group-plain">/www/cgi-bin/networkinfo.sh</span></span> at the bottom in the config text area.</p>
+<p style="font-weight: bold;">Bandwidth Monitor Install</p>
+<p>Upload rest of the files in <span class="code-group"><span class="code-group-plain">/var/www/html/BandwidthMonitor</span></span>. After uploading a blank database should already work for you, if you need to recreate it run setup.php again to create the SQLite database. The password should be generated on the first run inside setup.php file, view it in your file editor from your web server. Change the IP address to your router's IP address in <span class="code-group"><span class="code-group-plain">$url = 'http://192.168.1.1/cgi-bin/networkinfo.sh';</span></span> in config.php</p>
+<p>Cron job setup</p>
+<p>If you want to monitor a local Computer interface instead of OpenWrt router then switch from router.php to interface.php, and replace the name of the interface in line 4 (ens18) in interface.php file.</p>
+<p>Add new hourly cron <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="cronjob">0 * * * * /usr/bin/php /var/www/html/BandwidthMonitor/router.php</span></span><span onclick="copyToClipboard('cronjob')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>If you want to probe the router on a different schedule, like every 3 hours use this example</p>
+<p>Add new hourly cron <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="cronjobcustom">0 */3 * * * /usr/bin/php /var/www/html/BandwidthMonitor/router.php</span></span><span onclick="copyToClipboard('cronjobcustom')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span> and change the value of <span class="code-group"><span class="code-group-plain">$ProbeInterval = 1;</span></span> to <span class="code-group"><span class="code-group-plain">$ProbeInterval = 3;</span></span> in file router.php or interface.php depending if you are monitoring a router or a local interface.</p>
+<p>Now in your web browser open http://yourwebserver/BandwidthMonitor and see if it works, give it few hours for the data to populate.</p>
+<p>This is just a hobby project I made and not made for accurate data measurement. If you see any calculation mistakes and find a solution send me a PR.</p>
+<div id="WarningMainContent">
+<div id="Warningalignleft"><svg width="20" height="20"><path style="fill:#ffe2c3" d="M19.64 16.36 11.53 2.3A1.85 1.85 0 0 0 10 1.21 1.85 1.85 0 0 0 8.48 2.3L.36 16.36C-.48 17.81.21 19 1.88 19h16.24c1.67 0 2.36-1.19 1.52-2.64zM11 16H9v-2h2zm0-4H9V6h2z"/></svg></div>
+<div id="Warningalignright">Made for local self hosting only, not for public Internet!</div>
+</div>
+<p><span class="svg-span-text">Repository: <a href="https://github.com/saudiqbal/BandwidthMonitor"><svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a></span></p>
+<p><a href="https://github.com/saudiqbal/BandwidthMonitor/archive/refs/heads/main.zip" class="download-button" download>Download</a></p>
+<p style="font-weight: bold;">Screenshot</p>
+<p><img src="https://raw.githubusercontent.com/saudiqbal/BandwidthMonitor/refs/heads/main/screenshot.jpg" alt="Bandwidth Monitor Screenshot" class="fluidimg" /></p>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

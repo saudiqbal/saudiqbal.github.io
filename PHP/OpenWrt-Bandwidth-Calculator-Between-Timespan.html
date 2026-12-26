@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Calculate OpenWrt bandwidth between a specific timestamp</title>
+<meta name="description" content="Calculate OpenWrt bandwidth between a specific timestamp">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">Calculate OpenWrt bandwidth between a specific timestamp</h1>
+<article>
+<p>Wanted to see how much a bandwidth used between a specific timestamp? Curious about the size of a YouTube video or a System update? If you are the only one using your home router you can get an overall estimate of bandwidth usage using this quick script.</p>
+<p style="font-weight: bold;">Notes</p>
+<p>Needs a web server and PHP and you must have already configured your router for networkinfo.sh file. More info <a href="/PHP/External-Bandwidth-Monitor-OpenWrt-Interface-PHP-SQLite-vnstat.html">here></a></p>
+<p style="font-weight: bold;">Just create two php files and use index.php</p>
+<maincode>
+<figure>
+<figcaption>index.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+$startTime = array_sum(explode(&apos; &apos;, microtime()));
+header(&quot;Cache-Control: no-store, must-revalidate&quot;);
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;title&gt;Data Calculator&lt;/title&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;user-scalable=yes, initial-scale=1, width=device-width&quot;&gt;
+&lt;link rel=&quot;icon&quot; href=&quot;data:;base64,iVBORw0KGgo=&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;/lib/css/dashboard-header.css&quot;&gt;
+&lt;style&gt;
+/* Checkbox */
+.box-inpt {
+	position: absolute;
+	width: 100px;
+	height: 2em;
+}
+.autosave-checkbox {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	top: 0;
+	left: 0;
+	display: block;
+	opacity: 0;
+	z-index: 1;
+}
+.autosave-checkbox:checked + .box-span-inpt .span-input {
+	transform: translateX(80px);
+}
+.box-span-inpt {
+	position: absolute;
+	top: 0;
+	left: 5px;
+	width: 100%;
+	height: 100%;
+	border: 2px solid black;
+	border-radius: 5px;
+	overflow: hidden;
+}
+.span-input {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 20px;
+	height: 2em;
+	background-color: black;
+	transition: 0.3s;
+}
+.span-input::before, .span-input::after {
+	position: absolute;
+	top: 0;
+	text-align: center;
+	line-height: 2em;
+	width: 80px;
+	height: 100%;
+	font-size: 1em;
+	color: #ffffff;
+	font-family: sans-serif;
+}
+.span-input::before {
+	content: &quot;ON&quot;;
+	left: -80px;
+	background-color: #00da00;
+}
+.span-input::after {
+	content: &quot;OFF&quot;;
+	right: -80px;
+	background-color: #ff002f;
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;header&quot;&gt;
+&lt;span class=&quot;headerlogo&quot;&gt;Current Data Calculator&lt;/span&gt;
+&lt;input class=&quot;menu-btn&quot; type=&quot;checkbox&quot; id=&quot;menu-btn&quot; /&gt;
+&lt;label class=&quot;menu-icon&quot; for=&quot;menu-btn&quot;&gt;&lt;span class=&quot;navicon&quot;&gt;&lt;/span&gt;&lt;/label&gt;
+&lt;ul class=&quot;menu&quot;&gt;
+&lt;li&gt;&lt;a href=&quot;/&quot;&gt;Home&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/div&gt;
+&lt;div class=&quot;content&quot;&gt;
+&lt;div class=&quot;card&quot;&gt;
+&lt;div class=&quot;primary-title&quot;&gt;
+&lt;div class=&quot;primary-text&quot;&gt;Bandwidth Monitoring&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;supporting-text&quot; style=&quot;font-size: 14px; line-height: 14px;&quot;&gt;
+&lt;span style=&quot;line-height: 2.5em;&quot;&gt;&lt;/span&gt;&lt;span class=&quot;box-inpt&quot;&gt;&lt;input id=&quot;subscribeCheckbox&quot; class=&quot;autosave-checkbox&quot; type=&quot;checkbox&quot; data-id=&quot;buzzer&quot;&gt;&lt;span class=&quot;box-span-inpt&quot;&gt;&lt;span class=&quot;span-input&quot;&gt;&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;
+&lt;br&gt;&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;totaldata&quot;&gt;&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;rxdata&quot;&gt;&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;txdata&quot;&gt;&lt;/span&gt;
+&lt;/div&gt;
+&lt;hr&gt;
+&lt;div class=&quot;actions&quot;&gt;
+&lt;div class=&quot;cardfooter&quot;&gt;&lt;/div&gt;
+&lt;div class=&quot;cardfooter float-right&quot;&gt;&lt;button id=&quot;clear-storage-btn&quot;&gt;Clear All Data&lt;/button&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;card&quot;&gt;
+&lt;div class=&quot;primary-title&quot;&gt;
+&lt;div class=&quot;primary-text&quot;&gt;Probe router&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;supporting-text&quot; style=&quot;font-size: 14px; line-height: 14px;&quot;&gt;
+&lt;button id=&quot;loadDataBtn&quot;&gt;Probe router&lt;/button&gt;
+&lt;div id=&quot;contentDisplay&quot;&gt;Content will appear here...&lt;/div&gt;
+&lt;/div&gt;
+&lt;hr&gt;
+&lt;div class=&quot;actions&quot;&gt;
+&lt;div class=&quot;cardfooter&quot;&gt;&lt;/div&gt;
+&lt;div class=&quot;cardfooter float-right&quot;&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;script&gt;
+localStorage.clear();
+document.getElementById(&quot;subscribeCheckbox&quot;).checked = false;
+document.querySelector(&apos;.totaldata&apos;).innerHTML = &quot;&quot;;
+document.querySelector(&apos;.rxdata&apos;).innerHTML = &quot;&quot;;
+document.querySelector(&apos;.txdata&apos;).innerHTML = &quot;&quot;;
+
+// 1. Select the button and container elements
+const button = document.getElementById(&apos;loadDataBtn&apos;);
+const display = document.getElementById(&apos;contentDisplay&apos;);
+
+// 2. Add the click event listener to the button
+button.addEventListener(&apos;click&apos;, () =&gt; {
+	// 3. Initiate the asynchronous network request
+	fetch(&apos;router.php&apos;)
+	.then(response =&gt; {
+		if (!response.ok) {
+			throw new Error(&apos;Network response failure&apos;);
+		}
+		return response.json(); // Or response.text() if plaintext
+	})
+	.then(data =&gt; {
+		// 4. Update the DOM with the received data
+		display.innerText = JSON.stringify(data);
+	})
+	.catch(error =&gt; {
+		console.error(&apos;Error fetching data:&apos;, error);
+		display.innerText = &apos;Failed to load data.&apos;;
+	});
+});
+
+const checkbox = document.getElementById(&apos;subscribeCheckbox&apos;);
+
+checkbox.addEventListener(&apos;change&apos;, (event) =&gt; {
+    if (event.target.checked) {
+	fetch(&apos;router.php&apos;)
+	.then(response =&gt; {
+		if (!response.ok) {
+			throw new Error(&apos;Network response failure&apos;);
+		}
+		return response.json(); // Or response.text() if plaintext
+	})
+	.then(data =&gt; {
+		// 4. Update the DOM with the received data
+		localStorage.setItem(&apos;rxStart&apos;, data.rx);
+		localStorage.setItem(&apos;txStart&apos;, data.tx);
+		let rxStart = data.rx;
+		let txStart = data.tx;
+	})
+	.catch(error =&gt; {
+		console.error(&apos;Error fetching data:&apos;, error);
+		display.innerText = &apos;Failed to load data.&apos;;
+	});
+    } else {
+	fetch(&apos;router.php&apos;)
+	.then(response =&gt; {
+		if (!response.ok) {
+			throw new Error(&apos;Network response failure&apos;);
+		}
+		return response.json(); // Or response.text() if plaintext
+	})
+	.then(data =&gt; {
+		// 4. Update the DOM with the received data
+		localStorage.setItem(&apos;rxStop&apos;, data.rx);
+		localStorage.setItem(&apos;txStop&apos;, data.tx);
+		rxStart = localStorage.getItem(&apos;rxStart&apos;);
+		txStart = localStorage.getItem(&apos;txStart&apos;);
+		let rxStop = localStorage.getItem(&apos;rxStop&apos;);
+		let txStop = localStorage.getItem(&apos;txStop&apos;);
+		let totalRx = rxStop - rxStart;
+		let totalTx = txStop - txStart;
+		let totalCombined = totalRx + totalTx;
+		totalCombined = fileSizeSI(totalCombined);
+		document.querySelector(&apos;.totaldata&apos;).innerHTML = &quot;Total Data: &lt;b&gt;&quot;+totalCombined+&quot;&lt;/b&gt;&quot;;
+		totalRx = fileSizeSI(totalRx);
+		document.querySelector(&apos;.rxdata&apos;).innerHTML = &quot;Rx: &lt;b&gt;&quot;+totalRx+&quot;&lt;/b&gt;&quot;;
+		totalTx = fileSizeSI(totalTx);
+		document.querySelector(&apos;.txdata&apos;).innerHTML = &quot;Tx: &lt;b&gt;&quot;+totalTx+&quot;&lt;/b&gt;&quot;;
+	})
+	.catch(error =&gt; {
+		console.error(&apos;Error fetching data:&apos;, error);
+	});
+    }
+});
+
+// 1. Select the button element
+const clearBtn = document.getElementById(&apos;clear-storage-btn&apos;);
+// 2. Add a click event listener
+clearBtn.addEventListener(&apos;click&apos;, () =&gt; {
+// 3. Clear all localStorage for the current domain
+localStorage.clear();
+document.getElementById(&quot;subscribeCheckbox&quot;).checked = false;
+document.querySelector(&apos;.totaldata&apos;).innerHTML = &quot;&quot;;
+document.querySelector(&apos;.rxdata&apos;).innerHTML = &quot;&quot;;
+document.querySelector(&apos;.txdata&apos;).innerHTML = &quot;&quot;;
+// 4. (Optional) Refresh the page or update the UI to reflect changes
+//location.reload();
+});
+
+function fileSizeSI(bytes) {
+	const exponent = Math.floor(Math.log(bytes) / Math.log(1000.0));
+	const decimal = (bytes / Math.pow(1000.0, exponent)).toFixed(exponent ? 2 : 0);
+		if (bytes &lt;= 0) {
+		return &quot;0 Bytes&quot;;
+	}
+	return `${decimal} ${exponent ? `${&apos;kMGTPEZY&apos;[exponent - 1]}B` : &apos;B&apos;}`;
+}
+var number_of_elements = document.getElementsByClassName(&apos;siunits&apos;).length;
+var i=0;
+while (i&lt;number_of_elements) {
+var sivalue = document.getElementsByClassName(&quot;siunits&quot;)[i].innerText;
+sivalue = fileSizeSI(sivalue);
+document.getElementsByClassName(&apos;siunits&apos;)[i].textContent = &quot;(&quot;+sivalue+&quot;)&quot;;
+i++;
+}
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+</figure>
+</maincode>
+<p>Router.php file, change the IP address of your router.</p>
+<maincode>
+<figure>
+<figcaption>router.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+// Set headers to return JSON response
+header('Content-Type: application/json');
+$url = 'http://192.168.1.1/cgi-bin/networkinfo.sh';
+
+$json_data = file_get_contents($url, 0, stream_context_create(["http"=>["timeout"=>15]]));
+$data_array = json_decode($json_data, true);
+if ($data_array === null && json_last_error() !== JSON_ERROR_NONE) {
+	echo "Error decoding JSON: " . json_last_error_msg();
+	$response = ["rx" => "No data", "tx" => "No data"];
+	exit;
+} else {
+	$rx = $data_array['rx_bytes'];
+	$tx = $data_array['tx_bytes'];
+	$response = ["rx" => $rx, "tx" => $tx];
+}
+echo json_encode($response);
+?>
+</code></pre>
+</figure>
+</maincode>
+<p style="font-weight: bold;">Screenshot</p>
+<p><img src="/images/OpenWrtDataCalculator.jpg" alt="OpenWrt Timestamp bandwidth Screenshot" class="fluidimg" /></p>
+<div id="WarningMainContent">
+<div id="Warningalignleft"><svg width="20" height="20"><path style="fill:#ffe2c3" d="M19.64 16.36 11.53 2.3A1.85 1.85 0 0 0 10 1.21 1.85 1.85 0 0 0 8.48 2.3L.36 16.36C-.48 17.81.21 19 1.88 19h16.24c1.67 0 2.36-1.19 1.52-2.64zM11 16H9v-2h2zm0-4H9V6h2z"/></svg></div>
+<div id="Warningalignright">Made for local self hosting only, not for public Internet!</div>
+</div>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

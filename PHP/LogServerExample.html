@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Log Server</title>
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="icon" href="data:;base64,iVBORw0KGgo=">
+<style>
+html {
+scrollbar-gutter: stable;
+}
+body {
+margin:0px;
+padding:0px;
+background-color: #ededed;
+}
+/* Navbar Container Start */
+.commonnavbar {
+height: 40px;
+line-height: 40px;
+display: flex;
+justify-content: space-between;
+align-items: center;
+background-color: #1a1a1a;
+padding: 2px 10px;
+position: relative;
+font-family: 'Open Sans', sans-serif;
+box-shadow: 0 4px 5px 0 rgba(0, 0, 0, .14), 0 1px 10px 0 rgba(0, 0, 0, .12), 0 2px 4px -1px rgba(0, 0, 0, .2);
+margin-bottom: 30px;
+}
+.nav-logo {
+color: #ffffff;
+font-size: 1.3rem;
+font-weight: 500;
+text-decoration: none;
+}
+/* Desktop Menu */
+.nav-left,
+.nav-right {
+display: flex;
+}
+.nav-menu-btn {
+display: none;
+font-size: 1rem;
+background: none;
+border: none;
+cursor: pointer;
+}
+.nav-link {
+color: #cbd5e1;
+text-decoration: none;
+font-size: 1rem;
+transition: color 0.2s ease;
+}
+.navlinks {
+display: flex;
+gap: 1rem;
+}
+.nav-link:hover {
+color: #ffffff;
+text-shadow: 0 0 3px #ffffff;
+}
+/* Navbar Container End */
+.search-input {
+margin: 0px 10px;
+width: 150px;
+border: 1px solid black;
+border-radius: 4px 0px 0px 4px;
+background: #222;
+color: #fff;
+outline: none;
+box-shadow: 0px 0px 3px rgba(0,0,0) inset;
+vertical-align: middle;
+height:30px;
+}
+hr.hr-style{
+border:0;
+height:1px;
+background-image:-webkit-linear-gradient(left,rgba(0,0,0,0),rgba(0,0,0,0.75),rgba(0,0,0,0));
+background-image:-moz-linear-gradient(left,rgba(0,0,0,0),rgba(0,0,0,0.75),rgba(0,0,0,0));
+background-image:-ms-linear-gradient(left,rgba(0,0,0,0),rgba(0,0,0,0.75),rgba(0,0,0,0));
+background-image:-o-linear-gradient(left,rgba(0,0,0,0),rgba(0,0,0,0.75),rgba(0,0,0,0));
+margin:0px;
+}
+pre {
+	white-space: break-spaces;
+	word-break: break-word;
+}
+#WarningMainContent {
+border: 1px solid #ff870d;
+margin: 25px auto;
+padding:0px 0px 0px 0px;
+width: fit-content;
+height: fit-content;
+-webkit-border-radius: 5px 5px 5px 5px;
+-moz-border-radius: 5px 5px 5px 5px;
+border-radius: 5px 5px 5px 5px;
+color: #00529B;
+background: #ffe2c3;
+text-align: left;
+display: flex;
+align-items: stretch;
+}
+#Warningalignleft {
+display: flex;
+float: left;
+align-items: center;
+background-color:#ff870d;
+color:#FFFFFF;
+font-size: 14pt;
+text-align: left;
+padding: 15px 20px;
+-moz-box-shadow: 0 0 25px #FF9633;
+-webkit-box-shadow: 0 0 25px #FF9633;
+box-shadow: 0 0 25px #FF9633;
+-webkit-border-radius: 5px 0px 0px 5px;
+-moz-border-radius: 5px 0px 0px 5px;
+border-radius: 5px 0px 0px 5px;
+}
+#Warningalignright {
+display: flex;
+float: right;
+background-color:#ffe2c3;
+color:#000000;
+font-size: 14pt;
+padding: 15px 20px;
+text-align: left;
+-moz-box-shadow: 0 0 25px #FF9633;
+-webkit-box-shadow: 0 0 25px #FF9633;
+box-shadow: 0 0 25px #FF9633;
+-webkit-border-radius: 0px 5px 5px 0px;
+-moz-border-radius: 0px 5px 5px 0px;
+border-radius: 0px 5px 5px 0px;
+}
+.content {
+	margin: 0 auto;
+	max-width: 1440px;
+}
+.footer{
+text-align: center;
+}
+/* Responsive Container */
+.table-wrapper {
+	width: 100%;
+	overflow-x: auto;
+	background: #ffffff;
+	border-radius: 3px;
+	color: #282828;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+	margin: 10px 0px;
+}
+.table-wrapper table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+}
+.table-wrapper th, td {
+	padding: 3px;
+	border-bottom: 1px solid #bec3ca;
+}
+.table-wrapper th {
+	background: #d3d7da;
+	font-weight: 600;
+	font-size: 0.875rem;
+	letter-spacing: 0.05em;
+}
+/* Clickable Main Row */
+.main-row {
+	cursor: pointer;
+	transition: background-color 0.2s ease;
+}
+.main-row:hover,
+.main-row:focus-visible {
+	background-color: #f8fafc;
+	outline: none;
+}
+.main-row[aria-expanded="true"] {
+	background-color: #eff6ff;
+}
+/* Chevron Indicator */
+.chevron {
+	display: inline-block;
+	transition: transform 0.25s ease;
+	font-weight: bold;
+}
+.main-row[aria-expanded="true"] .chevron {
+	transform: rotate(90deg);
+}
+/* Hidden Detail Row & Smooth Animation */
+.detail-row td {
+	padding: 0;
+	border-bottom: none;
+}
+.detail-wrapper {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 0.2s ease;
+	background: #f8fafc;
+}
+.detail-row.open td {
+	border-bottom: 1px solid #e2e8f0;
+}
+.detail-row.open .detail-wrapper {
+	grid-template-rows: 1fr;
+}
+.detail-content {
+	overflow: hidden;
+}
+.detail-inner {
+	padding: 2px 2px;
+}
+/* Mobile Card Layout (Optional: stacks cells below 600px) */
+@media (max-width: 600px) {
+	thead {
+	display: none;
+	}
+	.main-row {
+	display: block;
+	padding: 0.75rem 1rem;
+	border-bottom: 1px solid #e2e8f0;
+	}
+
+	.main-row td {
+	display: flex;
+	justify-content: space-between;
+	padding: 0.4rem 0;
+	border: none;
+	}
+	.main-row td::before {
+	content: attr(data-label);
+	font-weight: 600;
+	color: #64748b;
+	}
+	.detail-row, .detail-row td {
+	display: block;
+	}
+}
+/** ===== Drop Down Button Clickable ===== **/
+.dropbtnClickable {
+font-size: 1.2rem;
+font-weight: 500;
+color: white;
+padding: 10px 4px;
+border: none;
+cursor: pointer;
+}
+.dropbtnClickable::after {
+margin-left: 10px;
+display: inline-block;
+content: "\25BC";
+transition: transform 0.3s;
+}
+.dropdownClickable {
+position: relative;
+display: inline-block;
+}
+.dropdownClickable-content {
+display: none;
+position: absolute;
+background-color: #f1f1f1;
+min-width: 200px;
+overflow: auto;
+box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
+z-index: 3;
+}
+.dropdownClickable-content a {
+color: black;
+padding: 6px 12px;
+text-decoration: none;
+display: block;
+}
+.dropdownClickable-content a:hover {
+border-color: #002d59 #002d59 #000;
+-moz-box-shadow: inset 0 1px 0 rgba(256, 256, 256, 0.55), 1px 1px 3px rgba(0, 0, 0, 0.25);
+-ms-box-shadow: inset 0 1px 0 rgba(256, 256, 256, 0.55), 1px 1px 3px rgba(0, 0, 0, 0.25);
+-webkit-box-shadow: inset 0 1px 0 rgba(256, 256, 256, 0.55), 1px 1px 3px rgba(0, 0, 0, 0.25);
+box-shadow: inset 0 1px 0 rgba(256, 256, 256, 0.55), 1px 1px 3px rgba(0, 0, 0, .25);
+filter: progid:DXImageTransform.Microsoft.Gradient(GradientType=0,StartColorStr=#3a8cdf ,EndColorStr=#55aaff);
+background-image: -moz-linear-gradient(top,#3a8cdf 0,#55aaff 100%);
+background-image: -ms-linear-gradient(top,#3a8cdf 0,#55aaff 100%);
+background-image: -o-linear-gradient(top,#3a8cdf 0,#55aaff 100%);
+background-image: -webkit-gradient(linear,left top,left bottom,color-stop(0,#3a8cdf),color-stop(100%,#55aaff));
+background-image: -webkit-linear-gradient(top,#3a8cdf 0,#55aaff 100%);
+background-image: linear-gradient(to bottom,#3a8cdf 0,#55aaff 100%);
+}
+.dropbtnClickableshow {display: block;}
+/** ===== Pagination ===== **/
+.pagination_style
+{
+padding-top:10px;
+padding-bottom:10px;
+text-align: center;
+}
+.pagination-button {
+color: #6e6e6e;
+font: bold 12px Helvetica, Arial, sans-serif;
+text-decoration: none;
+padding: 5px 18px;
+position: relative;
+display: inline-block;
+-webkit-transition: border-color .218s;
+-moz-transition: border .218s;
+-o-transition: border-color .218s;
+transition: border-color .218s;
+background: #f3f3f3;
+background: -webkit-gradient(linear,0% 40%,0% 70%,from(#F5F5F5),to(#F1F1F1));
+background: -moz-linear-gradient(linear,0% 40%,0% 70%,from(#F5F5F5),to(#F1F1F1));
+border: solid 1px #dcdcdc;
+border-radius: 4px;
+-webkit-border-radius: 4px;
+-moz-border-radius: 4px;
+margin-right: 10px;
+line-height: 20px;
+}
+.pagination-button:hover {
+color: #333;
+border-color: #999;
+-moz-box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2) -webkit-box-shadow:0 2px 5px rgba(0, 0, 0, 0.2);
+box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.pagination-button:active {
+color: #000;
+border-color: #444;
+}
+.left {
+-webkit-border-top-right-radius: 0;
+-moz-border-radius-topright: 0;
+border-top-right-radius: 0;
+-webkit-border-bottom-right-radius: 0;
+-moz-border-radius-bottomright: 0;
+border-bottom-right-radius: 0;
+margin: 0;
+}
+.buttonDisabled {
+color: #6e6e6e;
+font: bold 12px Helvetica, Arial, sans-serif;
+text-decoration: none;
+padding: 5px 18px;
+position: relative;
+display: inline-block;
+-webkit-transition: border-color .218s;
+-moz-transition: border .218s;
+-o-transition: border-color .218s;
+transition: border-color .218s;
+background: #f3f3f3;
+background: -webkit-gradient(linear,0% 40%,0% 70%,from(#F5F5F5),to(#F1F1F1));
+background: -moz-linear-gradient(linear,0% 40%,0% 70%,from(#F5F5F5),to(#F1F1F1));
+border: solid 1px #dcdcdc;
+border-radius: 4px;
+-webkit-border-radius: 4px;
+-moz-border-radius: 4px;
+margin-right: 10px;
+line-height: 20px;
+}
+.leftDisabled {
+-webkit-border-top-right-radius: 0;
+-moz-border-radius-topright: 0;
+border-top-right-radius: 0;
+-webkit-border-bottom-right-radius: 0;
+-moz-border-radius-bottomright: 0;
+border-bottom-right-radius: 0;
+margin: 0;
+}
+.middle {
+border-radius: 0;
+-webkit-border-radius: 0;
+-moz-border-radius: 0;
+border-left: solid 1px #f3f3f3;
+margin: 0;
+border-left: solid 1px rgba(255, 255, 255, 0);
+}
+.middleCurrent {
+border-radius: 0;
+-webkit-border-radius: 0;
+-moz-border-radius: 0;
+border-left: solid 1px #f3f3f3;
+margin: 0;
+border-left: solid 1px rgba(255, 255, 255, 0);
+background: #dcdcdc;
+}
+.middle:hover {
+-webkit-border-top-left-radius: 0;
+-moz-border-radius-topleft: 0;
+border-top-left-radius: 0;
+-webkit-border-bottom-left-radius: 0;
+-moz-border-radius-bottomleft: 0;
+border-bottom-left-radius: 0;
+}
+.right {
+-webkit-border-top-left-radius: 0;
+-moz-border-radius-topleft: 0;
+border-top-left-radius: 0;
+-webkit-border-bottom-left-radius: 0;
+-moz-border-radius-bottomleft: 0;
+border-bottom-left-radius: 0;
+margin: 0;
+border-left: solid 1px #f3f3f3;
+}
+.right:hover {
+-webkit-border-top-left-radius: 0;
+-moz-border-radius-topleft: 0;
+border-top-left-radius: 0;
+-webkit-border-bottom-left-radius: 0;
+-moz-border-radius-bottomleft: 0;
+border-bottom-left-radius: 0;
+margin: 0;
+}
+.rightDisabled {
+-webkit-border-top-left-radius: 0;
+-moz-border-radius-topleft: 0;
+border-top-left-radius: 0;
+-webkit-border-bottom-left-radius: 0;
+-moz-border-radius-bottomleft: 0;
+border-bottom-left-radius: 0;
+border-left: 0px;
+}
+/** ===== End Pagination ===== **/
+.blinkingdot {
+-webkit-animation: 1s blink ease infinite;
+-moz-animation: 1s blink ease infinite;
+-ms-animation: 1s blink ease infinite;
+-o-animation: 1s blink ease infinite;
+animation: 1s blink ease infinite;
+}
+
+@keyframes "blink" {
+from, to {
+opacity: 0;
+}
+50% {
+opacity: 1;
+}
+}
+
+@-moz-keyframes blink {
+from, to {
+opacity: 0;
+}
+50% {
+opacity: 1;
+}
+}
+
+@-webkit-keyframes "blink" {
+from, to {
+opacity: 0;
+}
+50% {
+opacity: 1;
+}
+}
+
+@-ms-keyframes "blink" {
+from, to {
+opacity: 0;
+}
+50% {
+opacity: 1;
+}
+}
+
+@-o-keyframes "blink" {
+from, to {
+opacity: 0;
+}
+50% {
+opacity: 1;
+}
+}
+/* ===== MOBILE ===== */
+@media screen and (max-width: 640px) {
+.nav-menu-btn {
+display: block;
+color: #cbd5e1;
+}
+.navlinks {
+display: none;
+flex-direction: column;
+position: absolute;
+top: 100%;
+left: 0;
+right: 0;
+padding: 10px;
+background-color: #6b6b6b;
+z-index: 5;
+}
+.navlinks.open {
+display: flex;
+z-index: 5;
+}
+.content {
+margin: 0 auto;
+max-width: 100%;
+}
+.pagination_style
+{
+width:75%;
+margin: 0 auto;
+text-align:center;
+padding-top:25px;
+}
+.pagination-button {
+padding: 15px 6px;
+width: 75%;
+border-radius: 0px;
+-webkit-border-radius: 0px;
+-moz-border-radius: 0px;
+}
+.leftDisabled {
+padding: 15px 6px;
+width: 75%;
+border-radius: 0px;
+-webkit-border-radius: 0px;
+-moz-border-radius: 0px;
+}
+.right {
+border: solid 1px #dcdcdc;
+}
+.rightDisabled {
+width: 75%;
+border-radius: 0px;
+-webkit-border-radius: 0px;
+-moz-border-radius: 0px;
+border: solid 1px #dcdcdc;
+margin: 0;
+}
+.buttonDisabled {
+padding: 15px 6px;
+}
+.middle {
+border: solid 1px #dcdcdc;
+}
+}
+/* ===== DARK MODE ===== */
+@media (prefers-color-scheme: dark) {
+body {
+background: #121212;
+color: #E0E0E0;
+}
+.commonnavbar {
+box-shadow: 0 4px 5px 0 rgba(255, 255, 255, .14), 0 1px 10px 0 rgba(255, 255, 255, .12), 0 2px 4px -1px rgba(255, 255, 255, .2);
+}
+.table-wrapper {
+	background: #212121;
+	color: #dadada;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+.table-wrapper th, td {
+	border-bottom: 1px solid #bec3ca;
+}
+.table-wrapper th {
+	background: #353638;
+}
+.main-row:hover,
+.main-row:focus-visible {
+	background-color: #353638;
+}
+.main-row[aria-expanded="true"] {
+	background-color: #5a5c5f;
+}
+.detail-wrapper {
+	background: #353638;
+}
+.detail-row.open td {
+	border-bottom: 1px solid #505050;
+}
+hr.hr-style{
+border:0;
+height:1px;
+background-image:-webkit-linear-gradient(left,rgba(255,255,255,0),rgba(255,255,255.75),rgba(255,255,255,0));
+background-image:-moz-linear-gradient(left,rgba(255,255,255,0),rgba(255,255,255.75),rgba(255,255,255,0));
+background-image:-ms-linear-gradient(left,rgba(255,255,255,0),rgba(255,255,255.75),rgba(255,255,255,0));
+background-image:-o-linear-gradient(left,rgba(255,255,255,0),rgba(255,255,255.75),rgba(255,255,255,0));
+margin:0px;
+}
+}
+</style>
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<div class="dropdownClickable">
+<span class="dropbtnClickable nav-logo">Log Server</span>
+<div class="dropdownClickable-content">
+<a>Google</a>
+<a>YouTube</a>
+<a>Other Services</a>
+</div>
+</div>
+</div>
+<div class="nav-right">
+<button class="nav-menu-btn" aria-label="Toggle menu" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+<span class="navlinks">
+<a class="nav-link">Home</a>
+</span>
+</div>
+</header>
+<div class="content">
+<div class="table-wrapper">
+<table id="serverDataTable">
+<thead style="cursor: pointer;">
+<tr id="DataTableTitle">
+<th style="width: 10px;"></th>
+<th>Status</th>
+<th>Timestamp</th>
+<th>IP</th>
+</tr>
+</thead>
+<tbody>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Proxmox VM 102 Uptime Monitor</td>
+<td data-label="Timestamp">2026-11-23 18:24:04</td>
+<td data-label="IP">2600:cace:5b60:5c34:f519:d45a:745b:eecc</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Connection to remote server failed. Ping failure detected.</pre>
+---
+<br>Sunday, November 23 2026, 06:24:04 PM / User: Uptime Monitor</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Proxmox VM 103 Jellyfin</td>
+<td data-label="Timestamp">2026-11-22 15:15:06</td>
+<td data-label="IP">2600:68b4:7d69:c417:8f7b:5c55:afe9:5e83</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>New Movie added: Dune: Part Two (2024)</pre>
+---
+<br>Sunday, November 22 2026, 03:15:06 PM / User: Jellyfin</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Raspberry Pi4B booted</td>
+<td data-label="Timestamp">2026-11-17 06:00:34</td>
+<td data-label="IP">2600:a555:5e54:5675:bd07:8a4c:d796:36a3</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Raspberry Pi successfuly booted</pre>
+---
+<br>Sunday, November 17 2026, 06:00:34 PM / User: RaspberryPi</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">vzdump backup status (proxmox.example.com): backup successful</td>
+<td data-label="Timestamp">2026‐11‐16 22:30:00</td>
+<td data-label="IP">2d03:7e9c:a27f:0fd8:bd07:8a4c:d796:2525</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Details
+=======
+VMID    Name          Status    Time    Size           Filename
+200     Wireguard     ok        20s     423.106 MiB    /ProxMoxDrive/dump/vzdump‐qemu‐200‐2025_06_27‐05_00_05.vma.zst
+201     HomeServer    ok        42s     1.009 GiB      /ProxMoxDrive/dump/vzdump‐qemu‐201‐2025_06_27‐05_00_25.vma.zst
+
+Total running time: 1m 2s
+Total size: 1.422 GiB
+
+Logs
+====
+vzdump ‐‐compress zstd ‐‐prune‐backups 'keep‐monthly=12,keep‐weekly=4' ‐‐pool Production ‐‐quiet 1 ‐‐fleecing 0 ‐‐storage Backup‐Drive ‐‐notes‐template '{{guestname}}' ‐‐mode snapshot
+
+
+200: 2025‐06‐27 05:00:05 INFO: Starting Backup of VM 200 (qemu)
+200: 2025‐06‐27 05:00:05 INFO: status = running
+200: 2025‐06‐27 05:00:05 INFO: VM Name: Wireguard
+200: 2025‐06‐27 05:00:05 INFO: include disk 'scsi0' 'VM‐Drive:vm‐200‐disk‐0' 32G
+200: 2025‐06‐27 05:00:05 INFO: backup mode: snapshot
+200: 2025‐06‐27 05:00:05 INFO: ionice priority: 7
+200: 2025‐06‐27 05:00:05 INFO: creating vzdump archive '/ProxMoxDrive/dump/vzdump‐qemu‐200‐2025_06_27‐05_00_05.vma.zst'
+200: 2025‐06‐27 05:00:05 INFO: issuing guest‐agent 'fs‐freeze' command
+200: 2025‐06‐27 05:00:05 INFO: issuing guest‐agent 'fs‐thaw' command
+200: 2025‐06‐27 05:00:05 INFO: started backup task '87422538‐917a‐4cb6‐9018‐0eabe4d9dde2'
+200: 2025‐06‐27 05:00:05 INFO: resuming VM again
+200: 2025‐06‐27 05:00:08 INFO:   3% (1015.0 MiB of 32.0 GiB) in 3s, read: 338.3 MiB/s, write: 185.9 MiB/s
+200: 2025‐06‐27 05:00:11 INFO:  20% (6.7 GiB of 32.0 GiB) in 6s, read: 1.9 GiB/s, write: 78.1 MiB/s
+200: 2025‐06‐27 05:00:14 INFO:  43% (14.0 GiB of 32.0 GiB) in 9s, read: 2.4 GiB/s, write: 8.2 MiB/s
+200: 2025‐06‐27 05:00:17 INFO:  62% (20.0 GiB of 32.0 GiB) in 12s, read: 2.0 GiB/s, write: 55.4 MiB/s
+200: 2025‐06‐27 05:00:20 INFO:  79% (25.3 GiB of 32.0 GiB) in 15s, read: 1.8 GiB/s, write: 66.3 MiB/s
+200: 2025‐06‐27 05:00:23 INFO:  95% (30.6 GiB of 32.0 GiB) in 18s, read: 1.8 GiB/s, write: 61.3 MiB/s
+200: 2025‐06‐27 05:00:24 INFO: 100% (32.0 GiB of 32.0 GiB) in 19s, read: 1.4 GiB/s, write: 75.2 MiB/s
+200: 2025‐06‐27 05:00:24 INFO: backup is sparse: 30.59 GiB (95%) total zero data
+200: 2025‐06‐27 05:00:24 INFO: transferred 32.00 GiB in 19 seconds (1.7 GiB/s)
+200: 2025‐06‐27 05:00:25 INFO: archive file size: 423MB
+200: 2025‐06‐27 05:00:25 INFO: adding notes to backup
+200: 2025‐06‐27 05:00:25 INFO: prune older backups with retention: keep‐monthly=12, keep‐weekly=4
+200: 2025‐06‐27 05:00:25 INFO: removing backup 'Backup‐Drive:backup/vzdump‐qemu‐200‐2024_02_24‐05_00_08.vma.zst'
+200: 2025‐06‐27 05:00:25 INFO: pruned 1 backup(s) not covered by keep‐retention policy
+200: 2025‐06‐27 05:00:25 INFO: Finished Backup of VM 200 (00:00:20)
+
+201: 2025‐06‐27 05:00:25 INFO: Starting Backup of VM 201 (qemu)
+201: 2025‐06‐27 05:00:25 INFO: status = running
+201: 2025‐06‐27 05:00:25 INFO: VM Name: HomeServer
+201: 2025‐06‐27 05:00:25 INFO: include disk 'scsi0' 'VM‐Drive:vm‐201‐disk‐0' 32G
+201: 2025‐06‐27 05:00:25 INFO: backup mode: snapshot
+201: 2025‐06‐27 05:00:25 INFO: ionice priority: 7
+201: 2025‐06‐27 05:00:25 INFO: creating vzdump archive '/ProxMoxDrive/dump/vzdump‐qemu‐201‐2025_06_27‐05_00_25.vma.zst'
+201: 2025‐06‐27 05:00:25 INFO: issuing guest‐agent 'fs‐freeze' command
+201: 2025‐06‐27 05:00:27 INFO: issuing guest‐agent 'fs‐thaw' command
+201: 2025‐06‐27 05:00:28 INFO: started backup task '4d279c9e‐ca58‐4b9e‐a474‐6f5ded3fbf65'
+201: 2025‐06‐27 05:00:28 INFO: resuming VM again
+201: 2025‐06‐27 05:00:31 INFO:  11% (3.7 GiB of 32.0 GiB) in 3s, read: 1.2 GiB/s, write: 124.0 MiB/s
+201: 2025‐06‐27 05:00:34 INFO:  25% (8.2 GiB of 32.0 GiB) in 6s, read: 1.5 GiB/s, write: 104.4 MiB/s
+201: 2025‐06‐27 05:00:37 INFO:  44% (14.1 GiB of 32.0 GiB) in 9s, read: 2.0 GiB/s, write: 6.2 MiB/s
+201: 2025‐06‐27 05:00:40 INFO:  56% (18.1 GiB of 32.0 GiB) in 12s, read: 1.3 GiB/s, write: 75.1 MiB/s
+201: 2025‐06‐27 05:00:43 INFO:  65% (21.0 GiB of 32.0 GiB) in 15s, read: 989.8 MiB/s, write: 137.7 MiB/s
+201: 2025‐06‐27 05:00:46 INFO:  79% (25.3 GiB of 32.0 GiB) in 18s, read: 1.5 GiB/s, write: 83.6 MiB/s
+201: 2025‐06‐27 05:00:49 INFO:  97% (31.1 GiB of 32.0 GiB) in 21s, read: 1.9 GiB/s, write: 62.0 MiB/s
+201: 2025‐06‐27 05:00:52 INFO:  99% (31.9 GiB of 32.0 GiB) in 24s, read: 276.0 MiB/s, write: 204.2 MiB/s
+201: 2025‐06‐27 05:00:55 INFO: 100% (32.0 GiB of 32.0 GiB) in 27s, read: 24.7 MiB/s, write: 6.8 MiB/s
+201: 2025‐06‐27 05:00:55 INFO: backup is sparse: 29.64 GiB (92%) total zero data
+201: 2025‐06‐27 05:00:55 INFO: transferred 32.00 GiB in 27 seconds (1.2 GiB/s)
+201: 2025‐06‐27 05:00:55 INFO: archive file size: 1.01GB
+201: 2025‐06‐27 05:00:55 INFO: adding notes to backup
+201: 2025‐06‐27 05:00:59 INFO: prune older backups with retention: keep‐monthly=12, keep‐weekly=4
+201: 2025‐06‐27 05:01:07 INFO: removing backup 'Backup‐Drive:backup/vzdump‐qemu‐201‐2024_02_24‐05_01_39.vma.zst'
+201: 2025‐06‐27 05:01:07 INFO: pruned 1 backup(s) not covered by keep‐retention policy
+201: 2025‐06‐27 05:01:07 INFO: Finished Backup of VM 201 (00:00:42)</pre>
+---
+<br>Sunday, November 15 2025, 22:30:00 PM / User: Proxmox</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Sump Water Status</td>
+<td data-label="Timestamp">2026-11-15 20:20:34</td>
+<td data-label="IP">2d03:7e9c:a27f:0fd8:bd07:8a4c:d796:a3b0</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Low water level detected ‐ 2025‐05‐27 13:08:01</pre>
+---
+<br>Sunday, November 15 2026, 20:20:34 PM / User: WaterMonitor</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">New software packages available (proxmox.example.com)</td>
+<td data-label="Timestamp">2026-11-15 18:20:34</td>
+<td data-label="IP">2d03:7e9c:a27f:0fd8:bd07:8a4c:d796:a3b0</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>The following packages have updates available:
+apache2-bin
+apache2-data
+apache2-utils
+apache2</pre>
+---
+<br>Sunday, November 15 2026, 06:20:34 PM / User: Proxmox</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">WAN6 Interface Up</td>
+<td data-label="Timestamp">2026-11-15 18:20:34</td>
+<td data-label="IP">2d03:7e9c:a27f:0fd8:bd07:8a4c:d796:a3b0</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Internet connectivity restored for wan6</pre>
+---
+<br>Sunday, November 15 2026, 06:20:34 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">WAN6 Interface Down</td>
+<td data-label="Timestamp">2026-11-15 18:20:31</td>
+<td data-label="IP">10.0.1.24</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Internet connectivity lost for wan6</pre>
+---
+<br>Sunday, November 15 2026, 06:20:31 PM / User: Router</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">WAN6 Interface Up</td>
+<td data-label="Timestamp">2026-11-15 18:20:23</td>
+<td data-label="IP">2a08:935d:5535:0bca:9e2b:ca5c:f776:6ab3</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Internet connectivity restored for wan6</pre>
+---
+<br>Sunday, November 15 2026, 06:20:23 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">WAN6 Interface Down</td>
+<td data-label="Timestamp">2026-11-15 18:20:15</td>
+<td data-label="IP">203f:6d2e:e95e:5550:307a:b8fe:a3c5:2030</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Internet connectivity lost for wan6</pre>
+---
+<br>Sunday, November 15 2026, 06:20:15 PM / User: Router</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">WAN6 Interface Up</td>
+<td data-label="Timestamp">2026-11-15 18:19:26</td>
+<td data-label="IP">2d2f:c3fd:1c10:c581:e7fb:5204:6a23:0f23</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Internet connectivity restored for wan6</pre>
+---
+<br>Sunday, November 15 2026, 06:19:26 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Renew proxmox.example.com_ecc success by proxmox</td>
+<td data-label="Timestamp">2026-11-15 18:17:37</td>
+<td data-label="IP">27f4:2141:8dfb:b02c:e443:0df2:7567:7a44</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>(0): Good, the cert is renewed.</pre>
+<hr class="hr-style">Sunday, November 15 2026, 06:17:37 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Renew example.com_ecc success by webserver</td>
+<td data-label="Timestamp">2026-11-15 18:17:17</td>
+<td data-label="IP">3e4f:d4cf:4075:8d61:e5a3:fe44:c51c:954d</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>(0): Good, the cert is renewed.</pre>
+---
+<br>Sunday, November 15 2026, 06:17:17 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status"><svg fill="#FF0000" viewBox="0 0 16 16" style="vertical-align:text-bottom;width:16px;height:16px;"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> SMART error (FailedReadSmartSelfTestLog) detected on host: s02</td>
+<td data-label="Timestamp">2026-11-15 18:15:47</td>
+<td data-label="IP">34e7:8428:1c3d:24a0:ae29:190c:c404:585c</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Check HDD on Proxmox server</pre>
+---
+<br>Sunday, November 15 2026, 06:15:47 PM / P: error / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">S02 System shutdown</td>
+<td data-label="Timestamp">2026-11-15 18:14:05</td>
+<td data-label="IP">2467:76ab:a384:77d0:56bc:2b60:9044:032f</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Initiating system shutdown</pre>
+---
+<br>Sunday, November 15 2026, 06:14:05 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">[Home Server]</td>
+<td data-label="Timestamp">2026-11-15 18:12:47</td>
+<td data-label="IP">229b:0fa5:766b:30cf:397b:88cf:83b9:202d</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>The%20following%20updates%20are%20available%3A%0A%0APackage%20Name%20%20%20%20Installed%20Version%20%20%20%20Available%20Version%0Alibcares2%20%20%20%20%20%20%201.34.5-1%2Bdeb13u1%20%20%20%20%201.34.9-1~deb13u1%20</pre>
+---
+<br>Sunday, November 15 2026, 06:12:47 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Web Server 01</td>
+<td data-label="Timestamp">2026-11-15 18:07:00</td>
+<td data-label="IP">268d:bd00:e080:1cbd:e2dc:47a5:beaf:3dc8</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Backup complete</pre>
+---
+<br>Sunday, November 15 2026, 06:07:00 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status"><svg fill="#FF0000" viewBox="0 0 16 16" style="vertical-align:text-bottom;width:16px;height:16px;"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> Web Server 01</td>
+<td data-label="Timestamp">2026-11-15 18:04:59</td>
+<td data-label="IP">192.168.5.2</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>High CPU usage detected</pre>
+---
+<br>Sunday, November 15 2026, 06:04:59 PM / P: error / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">Synology NAS</td>
+<td data-label="Timestamp">2026-11-15 18:03:13</td>
+<td data-label="IP">2950:f3ed:5a9f:b84e:277a:3185:df1f:d009</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Synology backup complete</pre>
+---
+<br>Sunday, November 15 2026, 06:03:13 PM / User: Synology</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status"><svg fill="#3399ff" viewBox="0 0 16 16" style="vertical-align:text-bottom;width:16px;height:16px;"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> Proxmox Server</td>
+<td data-label="Timestamp">2021-11-18 18:02:22</td>
+<td data-label="IP">2db8:8290:66a2:729f:721f:ac27:e6a3:06c5</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Proxmox server starting up</pre>
+---
+<br>Sunday, November 15 2026, 06:02:22 PM / P: info / User: Proxmox</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status"><svg fill="#FFA500" viewBox="0 0 16 16" style="vertical-align:text-bottom;width:16px;height:16px;"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg> [Home Server]</td>
+<td data-label="Timestamp">2021-02-15 18:01:07</td>
+<td data-label="IP">281d:28e2:5f88:7f71:29fb:34c7:a0ae:761f</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>Stopping PostgreSQL Database Server...</pre>
+---
+<br>Sunday, November 15 2026, 06:01:07 PM / P: warning / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+<tr class="main-row" tabindex="0" aria-expanded="false">
+<td><span class="chevron">&#9656;</span></td>
+<td data-label="Status">[Home Server]</td>
+<td data-label="Timestamp">2020-01-15 17:59:31</td>
+<td data-label="IP">2447:3d48:1003:accf:8375:18ff:c02f:3867</td>
+</tr>
+<tr class="detail-row">
+<td colspan="4">
+<div class="detail-wrapper">
+<div class="detail-content">
+<div class="detail-inner">
+<pre>[Home Server] Starting Home Server</pre>
+---
+<br>Sunday, November 15 2026, 05:59:31 PM / User: Service2</div>
+</div>
+</div>
+</td>
+</tr>
+</div>
+</div>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<script>
+window.addEventListener('load', function() {
+document.addEventListener('click', function(event) {
+	document.querySelectorAll('.dropdownClickable-content').forEach(function(el) {
+	if (el !== event.target) el.classList.remove('dropbtnClickableshow')
+	});
+	if (event.target.matches('.dropbtnClickable')) {
+	event.target.closest('.dropdownClickable').querySelector('.dropdownClickable-content').classList.toggle('dropbtnClickableshow')
+	}
+})
+})
+// Uptime calculator
+function pluralize(word, count, inclusive = false) {
+	const pluralized = count === 1 ? word : word + 's';
+	return inclusive ? `${count} ${pluralized}` : pluralized;
+}
+function convertSecondsToTime(totalSeconds) {
+	const secondsPerMinute = 60;
+	const secondsPerHour = secondsPerMinute * 60;
+	const secondsPerDay = secondsPerHour * 24;
+	const secondsPerYear = secondsPerDay * 365.25;
+	let remainingSeconds = totalSeconds;
+	const years = Math.floor(remainingSeconds / secondsPerYear);
+	remainingSeconds %= secondsPerYear;
+	const days = Math.floor(remainingSeconds / secondsPerDay);
+	remainingSeconds %= secondsPerDay;
+	const hours = Math.floor(remainingSeconds / secondsPerHour);
+	remainingSeconds %= secondsPerHour;
+	const minutes = Math.floor(remainingSeconds / secondsPerMinute);
+	remainingSeconds %= secondsPerMinute;
+	const seconds = Math.floor(remainingSeconds);
+	return {years: years,days: days,hours: hours,minutes: minutes,seconds: seconds};
+}
+</script>
+<script>
+document.getElementById('serverDataTable').addEventListener('click', function (e) {
+	const row = e.target.closest('.main-row');
+	if (!row) return;
+	toggleRow(row);
+});
+// Allow keyboard users to expand rows with Enter or Space
+document.getElementById('serverDataTable').addEventListener('keydown', function (e) {
+	if (e.key === 'Enter' || e.key === ' ') {
+	const row = e.target.closest('.main-row');
+	if (!row) return;
+	e.preventDefault();
+	toggleRow(row);
+	}
+});
+document.getElementById('DataTableTitle').addEventListener('click', function (e) {
+	const rows = document.querySelectorAll('table [aria-expanded]');
+	rows.forEach((row) => {
+	if (!row) return;
+	toggleRow(row);
+	});
+});
+function toggleRow(row) {
+	const detailRow = row.nextElementSibling;
+	if (!detailRow || !detailRow.classList.contains('detail-row')) return;
+	const isExpanded = row.getAttribute('aria-expanded') === 'true';
+	row.setAttribute('aria-expanded', !isExpanded);
+	detailRow.classList.toggle('open');
+}
+</script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

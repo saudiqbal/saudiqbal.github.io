@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>PHP DNS API using BIND (IPv6 IPv4 TXT) Self hosted</title>
+<meta name="keywords" content="IPv6, Self, hosted, Dynamic, DNS, server, PHP, BIND">
+<meta name="description" content="Self hosted PHP DNS API using BIND">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">Self hosted PHP DNS API using BIND for IPv6 / IPv4 and TXT records</h1>
+<article>
+<p>Are you looking for a PHP API to create, delete and update DNS records (IPv6 / IPv4 / TXT) then this guide is for you. I use Debian Linux so this guide is based on Debian 13 at the time of this writing.</p>
+<p style="font-weight: bold;">Domain registrar DNS records setup</p>
+<p>First add a new DNS record for your dns server, for example <span class="code-group"><span class="code-group-plain">dns.example.com AAAA 2001:0db8:a55b:42df:5d01:2359:a67e:737d</span></span> or / and <span class="code-group"><span class="code-group-plain">dns.example.com A 203.0.113.9</span></span> A/AAAA record with your server IP where you will serve your BIND9 DNS server.</p>
+<p>Now create a NS record in your domain registrar, for example.<br>
+<span class="code-group"><span class="code-group-plain">NS record dns.example.com pointing to dns.example.com</span></span>
+</p>
+<p style="font-weight: bold;">Server Setup</p>
+<p>Install BIND9 DNS server <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="bindinstall">apt install bind9 dnsutils</span></span><span onclick="copyToClipboard('bindinstall')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>Now we start configuring BIND9 server. Create as many additional zone config (/etc/bind/named.conf.local) and (/var/lib/bind/additional.example.com.zone) files as you want to manage.</p>
+<maincode>
+<figure>
+<figcaption>/etc/bind/named.conf.local</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">//
+// Do any local configuration here
+//
+
+// Consider adding the 1918 zones here, if they are not used in your
+// organization
+//include "/etc/bind/zones.rfc1918";
+
+zone "dns.example.com" IN {
+	type master;
+	file "/var/lib/bind/dns.example.com.zone";
+	allow-update { ::1; 127.0.0.1;};
+	notify no;
+	check-names ignore;
+};
+</code></pre>
+</figure>
+</maincode>
+<p>Now configure named.conf.options file</span></p>
+<maincode>
+<figure>
+<figcaption>/etc/bind/named.conf.options</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">options {
+	directory "/var/cache/bind";
+
+	// If there is a firewall between you and nameservers you want
+	// to talk to, you may need to fix the firewall to allow multiple
+	// ports to talk.  See http://www.kb.cert.org/vuls/id/800113
+
+	// If your ISP provided one or more IP addresses for stable
+	// nameservers, you probably want to use them as forwarders.
+	// Uncomment the following block, and insert the addresses replacing
+	// the all-0's placeholder.
+
+	// forwarders {
+	// 	0.0.0.0;
+	// };
+
+	//========================================================================
+	// If BIND logs error messages about the root key being expired,
+	// you will need to update your keys.  See https://www.isc.org/bind-keys
+	//========================================================================
+	dnssec-validation auto;
+	allow-transfer {none;};
+	allow-notify {none;};
+	allow-recursion {none;};
+	allow-query-cache {none;};
+	recursion no;
+	minimal-any yes;
+	minimal-responses yes;
+	check-names primary ignore;
+	check-names secondary ignore;
+	check-names response ignore;
+
+	listen-on { 127.0.0.1; };
+	listen-on-v6 { ::1; };
+};
+</code></pre>
+</figure>
+</maincode>
+<p>Now create a new zone file listed above (/var/lib/bind/dns.example.com.zone), replace the values accordingly.</p>
+<p>Last line in this file must be a blank line.</p>
+<maincode>
+<figure>
+<figcaption>/var/lib/bind/dns.example.com.zone</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">$ORIGIN .
+$TTL 0	; 0 minutes
+dns.example.com IN SOA dns.example.com. email.example.com. (
+				100        ; serial
+				3600       ; refresh (1 hour)
+				3600       ; retry (1 hour)
+				3600       ; expire (1 hour)
+				0          ; minimum (0 seconds)
+				)
+$TTL 900	; 15 minutes
+		IN	NS	dns.example.com.
+; IP records for name servers
+dns.example.com.             IN      AAAA       2001:0db8:a55b:42df:5d01:2359:a67e:737d
+dns.example.com.             IN      A          203.0.113.9
+</code></pre>
+</figure>
+</maincode>
+<p>Now check the zone file by running <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="zonecheck">named-checkzone dns.example.com. /var/lib/bind/dns.example.com.zone</span></span><span onclick="copyToClipboard('zonecheck')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p>If you get no error after checking the zone file restart BIND server with your new settings <span class="code-group"><span class="code-group-prepend"><span class="code-group-text" id="bindrestart">systemctl restart bind9</span></span><span onclick="copyToClipboard('bindrestart')" class="form-control copy-tooltip"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M14 4v3a1 1 0 0 1-1 1h-3m4 10v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2m11-3v10a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V7.87a1 1 0 0 1 .24-.65l2.46-2.87a1 1 0 0 1 .76-.35H18a1 1 0 0 1 1 1Z"/></svg><span class="copy-tooltiptext">Copy</span></span></span></p>
+<p style="font-weight: bold;">PHP setup</p>
+<p>Create a text file with hostnames and passwords (auth-dns.ini) in a random folder and prevent direct access using Nginx or Apache.</p>
+<maincode>
+<figure>
+<figcaption>https://example.com/auth-dns.ini</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">homevpn.dns.example.com|rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x|dns.example.com
+plexserver.dns.example.com|vxV4uh77QhKlUZV7woenHogCGTZbENBf|dns.example.com
+fileserver.dns.example.com|kYwi06FqLXDI77IJpZtM9N8VqiALymPR|dns.example.com
+gameserver.dns.example.com|53o8DkXYCDB54mcL5l5x5C8OVPk8XRXM|dns.example.com</code></pre>
+</figure>
+</maincode>
+<p>Now we will use PHP script to update our dynamic DNS server. Create a new PHP file dns.php on your server with the content below. Update the path for auth-dns.ini to your random folder.</p>
+<maincode>
+<figure>
+<figcaption>https://example.com/dns.php</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">&lt;?php
+if($_SERVER[&#39;HTTPS&#39;] != &#39;on&#39;)
+{
+	header(&#39;Location: https://&#39; . $_SERVER[&#39;HTTP_HOST&#39;] . $_SERVER[&#39;REQUEST_URI&#39;]);
+	exit;
+}
+header(&#39;Content-Type: text/plain&#39;);
+
+function isValidDnsTxtValue(string $valuetxt, bool $allowMultiString = true): bool
+{
+	// Empty values are generally invalid in standard DNS forms
+	if ($valuetxt === &#39;&#39;) {
+		return false;
+	}
+	// Check for printable 7-bit ASCII characters (0x20 space to 0x7E tilde)
+	if (!preg_match(&#39;/^[\x20-\x7E]+$/&#39;, $valuetxt)) {
+		return false;
+	}
+	// Single string cannot exceed 255 bytes
+	if (!$allowMultiString &amp;&amp; strlen($valuetxt) &gt; 255) {
+		return false;
+	}
+	// Practical upper limit across most DNS providers (e.g., 1024 or 4096 bytes)
+	if (strlen($valuetxt) &gt; 4096) {
+		return false;
+	}
+	return true;
+}
+
+
+$hostname = $_GET[&#39;hostname&#39;] ?? null;
+$ipV4Address = $_GET[&#39;myip&#39;] ?? null;
+$ipV6Address = $_GET[&#39;myipv6&#39;] ?? null;
+$txtrecord = $_GET[&#39;txt&#39;] ?? null;
+$dnsKey = $_GET[&#39;password&#39;] ?? null;
+$action = $_GET[&#39;action&#39;] ?? null;
+// DNS Time to live in seconds
+$dnsttl = $_GET[&#39;ttl&#39;] ?? &#39;300&#39;;
+
+if (isset($dnsKey) &amp;&amp; preg_match(&#39;/[^a-zA-Z0-9]/&#39;, $dnsKey))
+{
+	echo &#39;badauth&#39;;
+	exit;
+}
+
+if (isset($hostname) &amp;&amp; preg_match(&#39;/[^a-z0-9\.\-\_]/&#39;, $hostname))
+{
+	echo &#39;notfqdn&#39;;
+	exit;
+}
+
+if (isset($ipV4Address) &amp;&amp; preg_match(&#39;/[^0-9\.]/&#39;, $ipV4Address))
+{
+	echo &#39;badsys-IPv4&#39;;
+	exit;
+}
+
+if (isset($ipV6Address) &amp;&amp; preg_match(&#39;/[^a-f0-9\:]/&#39;, $ipV6Address))
+{
+	echo &#39;badsys-IPv6&#39;;
+	exit;
+}
+if (isset($txtrecord) &amp;&amp; !isValidDnsTxtValue($txtrecord))
+{
+	echo &#39;badsys-txt&#39;;
+	exit;
+}
+
+$login = false;
+$userlist = file(&#39;auth-dns.ini&#39;, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+foreach ($userlist as $user) {
+	$user_details = explode(&#39;|&#39;, $user);
+	if (trim($user_details[0]) == $hostname &amp;&amp; trim($user_details[1]) == $dnsKey) {
+		$login = true;
+		$value = $user_details[2];
+		break;
+	}
+}
+if(!$login) {
+	echo &#39;badauth&#39;;
+	exit;
+}
+
+if ($hostname == null) {
+	header(&#39;HTTP/1.1 400 Bad Request&#39;);
+	echo &#39;notfqdn&#39;;
+	exit;
+}
+
+if ($action == &#39;delete&#39;) {
+record_delete();
+echo &#39;good&#39;;
+exit;
+}
+
+// Check whether the given IPv6 address is valid
+if (isset($ipV6Address) and !filter_var($ipV6Address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+	header(&#39;HTTP/1.1 400 Bad Request&#39;);
+	echo &#39;badsys&#39;;
+	exit;
+}
+// Check whether the given IPv4 address is valid
+if (isset($ipV4Address) and !filter_var($ipV4Address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+	header(&#39;HTTP/1.1 400 Bad Request&#39;);
+	echo &#39;badsys&#39;;
+	exit;
+}
+
+if (isset($ipV6Address) || isset($ipV4Address) || isset($txtrecord)) {
+	record_delete();
+}
+
+if (isset($ipV6Address)) {
+	ipv6_update();
+}
+if (isset($ipV4Address)) {
+	ipv4_update();
+}
+if (isset($txtrecord)) {
+	txt_update();
+}
+
+// Update IPv6 record
+function ipv6_update()
+{
+global $hostname, $ipV6Address, $dnsttl, $value;
+$descriptorspec = array(0 =&gt; array(&#39;pipe&#39;, &#39;r&#39;), 1 =&gt; array(&#39;pipe&#39;, &#39;w&#39;));
+$process = proc_open(&#39;nsupdate&#39;, $descriptorspec, $pipes, NULL, NULL);
+fwrite($pipes[0], &quot;server ::1\n&quot;);
+fwrite($pipes[0], &quot;zone $value\n&quot;);
+fwrite($pipes[0], &quot;update delete $hostname. AAAA\n&quot;);
+fwrite($pipes[0], &quot;check-names no\n&quot;);
+fwrite($pipes[0], &quot;update add $hostname. $dnsttl AAAA $ipV6Address\n\n&quot;);
+fclose($pipes[0]);
+echo stream_get_contents($pipes[1]);
+proc_close($process);
+}
+// Update IPv4 record
+function ipv4_update()
+{
+global $hostname, $ipV4Address, $dnsttl, $value;
+$descriptorspec = array(0 =&gt; array(&#39;pipe&#39;, &#39;r&#39;), 1 =&gt; array(&#39;pipe&#39;, &#39;w&#39;));
+$process = proc_open(&#39;nsupdate&#39;, $descriptorspec, $pipes, NULL, NULL);
+fwrite($pipes[0], &quot;server ::1\n&quot;);
+fwrite($pipes[0], &quot;zone $value\n&quot;);
+fwrite($pipes[0], &quot;update delete $hostname. A\n&quot;);
+fwrite($pipes[0], &quot;check-names no\n&quot;);
+fwrite($pipes[0], &quot;update add $hostname. $dnsttl A $ipV4Address\n\n&quot;);
+fclose($pipes[0]);
+echo stream_get_contents($pipes[1]);
+proc_close($process);
+}
+// Update TXT record
+function txt_update()
+{
+global $hostname, $txtrecord, $dnsttl, $value;
+$descriptorspec = array(0 =&gt; array(&#39;pipe&#39;, &#39;r&#39;), 1 =&gt; array(&#39;pipe&#39;, &#39;w&#39;));
+$process = proc_open(&#39;nsupdate&#39;, $descriptorspec, $pipes, NULL, NULL);
+fwrite($pipes[0], &quot;server ::1\n&quot;);
+fwrite($pipes[0], &quot;zone $value\n&quot;);
+fwrite($pipes[0], &quot;update delete $hostname. TXT $txtrecord\n&quot;);
+fwrite($pipes[0], &quot;update add $hostname. $dnsttl TXT $txtrecord\n\n&quot;);
+fclose($pipes[0]);
+echo stream_get_contents($pipes[1]);
+proc_close($process);
+}
+// Delete all records
+function record_delete()
+{
+global $hostname, $ipV6Address, $dnsttl, $value;
+$descriptorspec = array(0 =&gt; array(&#39;pipe&#39;, &#39;r&#39;), 1 =&gt; array(&#39;pipe&#39;, &#39;w&#39;));
+$process = proc_open(&#39;nsupdate&#39;, $descriptorspec, $pipes, NULL, NULL);
+fwrite($pipes[0], &quot;server ::1\n&quot;);
+//fwrite($pipes[0], &quot;zone $value[1]\n&quot;);
+fwrite($pipes[0], &quot;zone $value\n&quot;);
+fwrite($pipes[0], &quot;update delete $hostname.\n&quot;);
+fwrite($pipes[0], &quot;send\n&quot;);
+fclose($pipes[0]);
+echo stream_get_contents($pipes[1]);
+proc_close($process);
+}
+
+echo &#39;good&#39;;
+?&gt;</code></pre>
+</figure>
+</maincode>
+<p style="font-weight: bold;">Examples to update the DNS server</p>
+Updating by specifying IPv6 address<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&myipv6=fd22::2</span></span><br>
+Updating by specifying IPv4 address<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&myip=10.10.10.0</span></span><br>
+Updating by specifying TXT record<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&txt=8aJOu145H3bjX9oVc7sd_T2OPUsFfD_bZzuKaC5EQoQ&ttl=60</span></span><br>
+Updating my specifying both IPv6 and IPv4 address<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&myipv6=fd22::2&myip=10.10.10.0</span></span><br>
+Setting custom TTL (in seconds)<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&myipv6=fd22::2&myip=10.10.10.0&ttl=60</span></span><br>
+Deleting the hostname<br>
+<span class="code-group"><span class="code-group-plain">https://www.example.com/dns.php?password=rUOrbg8R2RvVmOhcVoOGnIRIgWCY0W5x&hostname=homevpn.dns.example.com&action=delete</span></span><br>
+</p>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>

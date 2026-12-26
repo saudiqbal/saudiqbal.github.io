@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>IPv6 privacy extension failure check and restart network</title>
+<meta name="keywords" content="IPv6, privacy extension, failure, check, restart, network">
+<meta name="description" content="IPv6 privacy extension failure check restart network">
+<meta name="viewport" content="user-scalable=yes, initial-scale=1, width=device-width">
+<link rel="stylesheet" type="text/css" href="/css/styles.css">
+<link rel="stylesheet" type="text/css" href="/css/codeblock.css">
+</head>
+<body>
+<header class="commonnavbar">
+<div class="nav-left">
+<span class="nav-logo"><a href="/">saudiqbal.github.io <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" class="svg-span-icon"><path d="M20 7.093l-3-3v-2.093h3v5.093zm4 5.907h-3v10h-18v-10h-3l12-12 12 12zm-10 2h-4v6h4v-6z"/></svg></a></span>
+</div>
+<div class="nav-right">
+<span class="navlinks">
+<a href="https://github.com/saudiqbal/saudiqbal.github.io/discussions" class="nav-link">Discussion / Feedback</a>
+</span>
+</div>
+</header>
+<div class="content">
+<h1 class="titletextshadow">IPv6 privacy extension failure check and restart network</h1>
+<article>
+<p>This script checks that the IPv6 privacy extension are working properly and if there is a problem with getting a new IPv6 address this script restarts the network. I saw once in a while that the IPv6 privacy extension failed to get a new IPv6 address from the router and stopped working. Use this script in a schedule to check for working IPv6 privacy extension.</p>
+<p style="font-weight: bold;">Update: 2024-12-24. New and improved script to check and restart IPv6 privacy address generation</p>
+<p>Save the new file as /etc/cron.hourly/IPv6-privacy-check and chmod 0755 for permission. Change the name of interface ens18 to the name of your server's interface.</p>
+<maincode>
+<figure>
+<figcaption>/etc/cron.hourly/IPv6-privacy-check</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">#!/bin/bash
+
+IPv6privacycheck=$(/sbin/ip -6 addr | grep inet6 | grep -v "::1" | grep -v "inet6 fe80" | grep -v "inet6 fd" | grep "scope global temporary dynamic")
+
+if [ -z "$IPv6privacycheck" ]
+then
+
+for i in $(/sbin/ip -6 addr | grep 'temporary' | sed -e 's/^.*inet6 \([^ ]*\)\/.*$/\1/;t;d');
+do
+	ip -6 addr del ${i}/64 dev ens18
+done
+
+logger -p warning "IPv6 privacy extension failed, restarting"
+sysctl -w net.ipv6.conf.ens18.use_tempaddr=0
+sleep 15
+sysctl -w net.ipv6.conf.ens18.use_tempaddr=2
+fi
+
+exit 0</code></pre>
+</figure>
+</maincode>
+<p style="font-weight: bold;">Old method that I do not use anymore</p>
+<p>Bash script using IPv6 grep</p>
+<maincode>
+<figure>
+<figcaption>IPv6-privacy-check</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">#!/bin/bash
+
+IPv6privacycheck=$(/sbin/ip -6 addr | grep inet6 | grep -v "::1" | grep -v "inet6 fe80" | grep -v "inet6 fd" | grep "scope global temporary dynamic")
+
+if [ -z "$IPv6privacycheck" ]
+then
+systemctl restart networking
+sleep 60
+logger " IPv6 privacy extension failed, restarting network"
+fi
+
+exit 0</code></pre>
+</figure>
+</maincode>
+<p>Bash script using IPv6 route command with token. If the IPv6 privacy extension stops working Linux start using the token for outgoing connection, this script checks if a token is being used for outbound connection and if it is then it restarts the network interface.</p>
+<maincode>
+<figure>
+<figcaption>IPv6-privacy-check-route</figcaption>
+<pre>
+<code contenteditable="false" tabindex="0" spellcheck="false">#!/bin/bash
+
+SUFFIX="::71c6:b34f:8e2a:54f5"
+
+__rfc5952_expand () {
+    read addr mask < <(IFS=/; echo $1)
+    quads=$(grep -oE "[a-fA-F0-9]{1,4}" <<< ${addr/\/*} | wc -l)
+    grep -qs ":$" <<< $addr && { addr="${addr}0000"; (( quads++ )); }
+    grep -qs "^:" <<< $addr && { addr="0000${addr}"; (( quads++ )); }
+    [ $quads -lt 8 ] && addr=${addr/::/:$(for (( i=1; i<=$(( 8 - quads )) ; i++ )); do printf "0000:"; done)}
+    addr=$(for quad in $(IFS=:; echo ${addr}); do printf "${delim}%04x" "0x${quad}"; delim=":"; done)
+    [ ! -z $mask ] && echo $addr/$mask || echo $addr
+}
+
+SUFFIX="$(__rfc5952_expand $SUFFIX)"
+SUFFIX=${SUFFIX: -19}
+
+OutboundIPv6=$(ip route get 2000:: | awk '{print $11}')
+#OutboundIPv6=$(ip route get 2000:: | grep -Po -- 'src \K\S*')
+OutboundIPv6="$(__rfc5952_expand $OutboundIPv6)"
+OutboundIPv6=${OutboundIPv6: -19}
+
+if [ $OutboundIPv6 == $SUFFIX ]; then
+systemctl restart networking
+sleep 60
+logger " IPv6 token detected in outbound connection"
+fi
+
+exit 0</code></pre>
+</figure>
+</maincode>
+<p><span>Let me know if you have any comments or if there is any error in this guide.</span></p>
+<p style="font-weight: bold;">## Disclaimer</p>
+<p>The software provided in this repository is for educational and informational purposes only. Under no circumstances shall the author or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages arising out of the use or inability to use this software. The author will not be liable for any special, incidental, consequential or indirect damages due to loss of data or any other reason.</p>
+</article>
+<div class="footer">
+<div style="margin: 0 auto; padding:25px;">
+<a href="https://www.saudiqbal.com" style="text-decoration: none;color: #000;">Saud Iqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a> / <a href="https://github.com/saudiqbal" style="text-decoration: none;color: #000;">https://github.com/saudiqbal <svg width="24" height="24" viewBox="0 0 48 48" class="svg-span-icon"><path d="M38 38H10V10h14V6H10c-2.21 0-4 1.79-4 4v28c0 2.21 1.79 4 4 4h28c2.21 0 4-1.79 4-4V24h-4v14zM28 6v4h7.17L15.51 29.66l2.83 2.83L38 12.83V20h4V6H28z"/></svg></a>
+</div>
+</div>
+</div>
+<script src="/js/codeblock.js"></script>
+<script>
+setTimeout(() => {
+var protocol = 'https://';
+var domain = 'saudiqbal.com';
+var file = '/si-visitor.php?url=';
+var url = window.location.href;
+var and = "&referrer=";
+var referrer = document.referrer;
+var address = protocol+domain+file+url+and+referrer;
+var xmlhttp;
+if (window.XMLHttpRequest) {
+xmlhttp=new XMLHttpRequest();
+}
+else {
+xmlhttp=new ActiveXObject("Microsoft.XMLHTTP");
+}
+xmlhttp.open("GET",address,true);
+xmlhttp.send();
+}, 1000)
+</script>
+</body>
+</html>
